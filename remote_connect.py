@@ -1,31 +1,28 @@
 import websocket
-import ssl 
-import os 
-import dotenv
+import ssl
+import os, dotenv
 
 dotenv.load_dotenv()
 
 VPS_IP = os.getenv("VPS_IP")
 
-ws = websocket.WebSocket()
+ws = websocket.create_connection(
+    f"wss://{VPS_IP}:8765",
+    sslopt={"cert_reqs": ssl.CERT_NONE},
+    timeout=10
+)
+
+print("Connected!")
+
+ws.send("Hello VPS!")
+
+print("Waiting for response...")
 
 try:
-    ws.connect(
-        f"wss://{VPS_IP}:8765",
-        sslopt={
-            "cert_reqs": ssl.CERT_NONE
-        }
-    )
-
-    print("Connected securely to VPS!")
-    ws.send("Hello, From my PC!")
-
     response = ws.recv()
-    print("Response:", response)
+    print("Server response:", response)
 
-except Exception as e:
-    print("Error:",e)
+except websocket.WebSocketTimeoutException:
+    print("Server did not respond within 10 seconds")
 
-finally:
-    ws.close()
-
+ws.close()

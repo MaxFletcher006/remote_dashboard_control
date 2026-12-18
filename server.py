@@ -3,17 +3,22 @@ import ssl
 import websockets
 
 ssl_context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-ssl_context.load_cert_chain(
-    certfile="cert.pem",
-    keyfile="key.pem"
-)
+ssl_context.load_cert_chain("cert.pem", "key.pem")
 
 async def handler(websocket):
     print("Client connected!")
 
-    async for message in websocket:
-        print("Received:", message)
-        await websocket.send(f"VPS received: {message}")
+    try:
+        async for message in websocket:
+            print(f"Client says: {message}")
+
+            response = f"VPS received: {message}"
+            await websocket.send(response)
+
+            print(f"Sent: {response}")
+
+    except websockets.ConnectionClosed:
+        print("Client disconnected!")
 
 async def main():
     async with websockets.serve(
@@ -22,7 +27,7 @@ async def main():
         8765,
         ssl=ssl_context
     ):
-        print("WSS server running on port 8765")
+        print("WSS server running!")
         await asyncio.Future()
 
-asyncio.run(main())    
+asyncio.run(main())

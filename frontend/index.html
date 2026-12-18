@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lab PC Control</title>
+  <link rel="stylesheet" href="/style.css">
+  <!-- Vanilla Vue 3, no build step. Download this file into /frontend and change the src to self-host it. -->
+  <script src="https://unpkg.com/vue@3.5.13/dist/vue.global.prod.js"></script>
+</head>
+<body>
+<div id="app" v-cloak>
+
+  <!-- ============ Sign in ============ -->
+  <main v-if="!token" class="login">
+    <form class="login-box" @submit.prevent="login">
+      <h1>Lab PC Control</h1>
+      <p class="muted">Sign in as administrator</p>
+      <label>Username
+        <input v-model.trim="form.username" autocomplete="username" required autofocus>
+      </label>
+      <label>Password
+        <input type="password" v-model="form.password" autocomplete="current-password" required>
+      </label>
+      <p class="error" v-if="loginError">{{ loginError }}</p>
+      <button class="btn primary" :disabled="loggingIn">{{ loggingIn ? 'Signing in…' : 'Sign in' }}</button>
+    </form>
+  </main>
+
+  <!-- ============ Dashboard ============ -->
+  <template v-else>
+    <header class="topbar">
+      <div class="brand">
+        <h1>Lab PC Control</h1>
+        <span class="conn" :class="wsState" :title="'Live connection: ' + wsState">
+          <i></i>{{ wsState === 'live' ? 'Live' : wsState === 'connecting' ? 'Connecting' : 'Reconnecting' }}
+        </span>
+      </div>
+      <div class="topbar-actions">
+        <button class="btn primary" @click="openAdd">Add PC</button>
+        <button class="btn" @click="logout">Sign out</button>
+      </div>
+    </header>
+
+    <main class="page">
+      <section class="summary">
+        <div><strong>{{ stats.online }}</strong> online</div>
+        <div><strong>{{ stats.offline }}</strong> offline</div>
+        <div><strong>{{ stats.total }}</strong> registered</div>
+      </section>
+
+      <section class="toolbar">
+        <input class="search" type="search" v-model="search" placeholder="Search by name, host or IP">
+        <div class="seg" role="group" aria-label="Filter">
+          <button v-for="f in ['all','online','offline']" :key="f" :class="{on: filter === f}" @click="filter = f">{{ f }}</button>
+        </div>
+        <div class="bulk" :class="{active: selectedOnline.length}">
+          <span class="muted">{{ selected.length }} selected<template v-if="selected.length !== selectedOnline.length"> ({{ selectedOnline.length }} online)</template></span>
+          <button class="btn" :disabled="!selectedOnline.length" @click="ask('lock', selectedOnline)">Lock</button>
+          <button class="btn" :disabled="!selectedOnline.length" @click="ask('sleep', selectedOnline)">Sleep</button>
+          <button class="btn danger" :disabled="!selectedOnline.length" @click="ask('shutdown', selectedOnline)">Shut down</button>
+        </div>
+      </section>
+
+      <section class="pc-table" aria-label="Computers">
+        <div class="pc-row head">
+          <label class="chk"><input type="checkbox" :checked="allVisibleSelected" @change="toggleAll($event.target.checked)" aria-label="Select all visible"></label>
+          <span>Computer</span><span class="col-host">Host</span><span class="col-seen">Last seen</span><span class="col-act">Actions</span>
+        </div>
+
+        <div v-for="pc in filtered" :key="pc.id" class="pc-row" :class="{offline: !pc.online}">
+          <label class="chk"><input type="checkbox" :value="pc.id" v-model="selected" :aria-label="'Select ' + pc.name"></label>
+          <span class="name">
+            <i class="dot" :class="pc.online ? 'on' : 'off'" :title="pc.online ? 'Online' : 'Offline'"></i>
+            <span>{{ pc.name }}<small class="muted">{{ pc.online ? 'Online' : 'Offline' }}</small></span>
+          </span>
+          <span class="col-host">
+            <span>{{ pc.hostname || '—' }}</span>
+            <small class="muted">{{ [pc.ip, pc.os].filter(Boolean).join(', ') || 'Never connected' }}</small>
+          </span>
+          <span class="col-seen">{{ pc.online ? 'now' : timeAgo(pc.last_seen) }}</span>
+          <span class="col-act actions">
+            <button class="btn sm" :disabled="!pc.online || busy[pc.id]" @click="ask('lock', [pc.id])">{{ busy[pc.id] === 'lock' ? 'Locking…' : 'Lock' }}</button>
+            <button class="btn sm" :disabled="!pc.online || busy[pc.id]" @click="ask('sleep', [pc.id])">{{ busy[pc.id] === 'sleep' ? 'Sending…' : 'Sleep' }}</button>
+            <button class="btn sm danger" :disabled="!pc.online || busy[pc.id]" @click="ask('shutdown', [pc.id])">{{ busy[pc.id] === 'shutdown' ? 'Sending…' : 'Shut down' }}</button>
+            <button class="btn sm ghost" @click="askRemove(pc)" :aria-label="'Remove ' + pc.name">Remove</button>
+          </span>
+        </div>
+
+        <p class="empty" v-if="!filtered.length">
+          <template v-if="!stats.total">No computers yet. Select <strong>Add PC</strong> to register one and get its connection token.</template>
+          <template v-else>No computers match this filter.</template>
+        </p>
+      </section>
+
+      <section class="activity">
+        <h2>Recent commands</h2>
+        <p class="muted" v-if="!logs.length">Commands you send will appear here.</p>
+        <table v-else>
+          <thead><tr><th>Time</th><th>Computer</th><th>Command</th><th>Result</th><th>By</th></tr></thead>
+          <tbody>
+            <tr v-for="l in logs" :key="l.id">
+              <td>{{ fmtTime(l.ts) }}</td>
+              <td>{{ l.pc_name }}</td>
+              <td>{{ actionLabel[l.action] || l.action }}</td>
+              <td><span class="tag" :class="statusClass(l.status)">{{ statusLabel[l.status] || l.status }}</span><small class="muted" v-if="l.detail"> {{ l.detail }}</small></td>
+              <td>{{ l.admin }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+    </main>
+  </template>
+
+  <!-- ============ Confirm dialog ============ -->
+  <div class="overlay" v-if="confirmState" @click.self="confirmState = null" @keydown.esc="confirmState = null">
+    <div class="modal" role="dialog" aria-modal="true">
+      <h2>{{ confirmState.title }}</h2>
+      <p>{{ confirmState.message }}</p>
+      <ul class="names" v-if="confirmState.names.length > 1"><li v-for="n in confirmState.names" :key="n">{{ n }}</li></ul>
+      <div class="modal-actions">
+        <button class="btn" @click="confirmState = null">Cancel</button>
+        <button class="btn" :class="confirmState.danger ? 'danger solid' : 'primary'" @click="confirmState.run()">{{ confirmState.confirmLabel }}</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ Add PC dialog ============ -->
+  <div class="overlay" v-if="addState" @click.self="closeAdd">
+    <div class="modal" role="dialog" aria-modal="true">
+      <template v-if="!addState.result">
+        <h2>Add PC</h2>
+        <form @submit.prevent="createPc">
+          <label>Computer name
+            <input v-model.trim="addState.name" maxlength="64" placeholder="Lab 2, desk 14" required autofocus>
+          </label>
+          <p class="error" v-if="addState.error">{{ addState.error }}</p>
+          <div class="modal-actions">
+            <button type="button" class="btn" @click="closeAdd">Cancel</button>
+            <button class="btn primary" :disabled="addState.creating">{{ addState.creating ? 'Adding…' : 'Add PC' }}</button>
+          </div>
+        </form>
+      </template>
+      <template v-else>
+        <h2>{{ addState.result.pc.name }} added</h2>
+        <p>Put these two values in the PC client's config. The token is shown only once.</p>
+        <label>PC ID
+          <div class="copy"><input readonly :value="addState.result.pc_id"><button class="btn sm" @click="copy(addState.result.pc_id)">Copy</button></div>
+        </label>
+        <label>Token
+          <div class="copy"><input readonly :value="addState.result.token"><button class="btn sm" @click="copy(addState.result.token)">Copy</button></div>
+        </label>
+        <div class="modal-actions"><button class="btn primary" @click="closeAdd">Done</button></div>
+      </template>
+    </div>
+  </div>
+
+  <!-- ============ Toasts ============ -->
+  <div class="toasts" aria-live="polite">
+    <div v-for="t in toasts" :key="t.id" class="toast" :class="t.kind">{{ t.text }}</div>
+  </div>
+</div>
+<script src="/app.js"></script>
+</body>
+</html>

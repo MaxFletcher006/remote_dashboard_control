@@ -1,28 +1,42 @@
-import websocket
+import asyncio
 import ssl
-import os, dotenv
+import os
+import dotenv
+import websockets
 
 dotenv.load_dotenv()
 
 VPS_IP = os.getenv("VPS_IP")
 
-ws = websocket.create_connection(
-    f"wss://{VPS_IP}:8765",
-    sslopt={"cert_reqs": ssl.CERT_NONE},
-    timeout=10
-)
+async def main():
+    uri = f"wss://{VPS_IP}:8765"
 
-print("Connected!")
+    ssl_context = ssl.create_default_context()
+    ssl_context.check_hostname = False
+    ssl_context.verify_mode = ssl.CERT_NONE
 
-ws.send("Hello VPS!")
+    async with websockets.connect(
+        uri,
+        ssl=ssl_context
+    ) as ws:
 
-print("Waiting for response...")
+        print("Connected to VPS!")
 
-try:
-    response = ws.recv()
-    print("Server response:", response)
+        async def receive():
+            async for message in ws:
+                print(f"\nVPS: {message}")
 
-except websocket.WebSocketTimeoutException:
-    print("Server did not respond within 10 seconds")
+        async def send():
+            while True:
+                message = await asyncio.to_thread(
+                    input, "You: "
+                )
 
-ws.close()
+                if message.lower() == "exit":
+                    break
+
+                await ws.send(message)
+
+        await asyncio.gather(receive(), send())
+
+asyncio.run(main())

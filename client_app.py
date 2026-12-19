@@ -457,8 +457,12 @@ class App:
             count.pack()
             tk.Label(w, text="seconds", bg="#ffffff", fg="#5d6b78").pack()
             bar = ttk.Progressbar(w, length=440, mode="determinate")
-            bar.pack(padx=24, pady=(10, 22))
-            self.warn = {"win": w, "head": head, "msg": msg, "count": count, "bar": bar}
+            bar.pack(padx=24, pady=(10, 12))
+            cancel = ttk.Button(w, text="Cancel", command=self.cancel_warning)
+            cancel.pack(pady=(0, 20), ipadx=18, ipady=4)
+            w.bind("<Escape>", lambda _e: self.cancel_warning())
+            self.warn = {"win": w, "head": head, "msg": msg, "count": count, "bar": bar, "cancel": cancel}
+        self.warn["cancel"].configure(state="normal")       # re-enable when escalating sleep -> shutdown
         title, text = self.TEXT[action]
         self.warn["head"].configure(text=title)
         self.warn["msg"].configure(text=text)
@@ -496,6 +500,7 @@ class App:
         action = self.pending["action"]
         self.pending = None
         self.warn["count"].configure(text="0")
+        self.warn["cancel"].configure(state="disabled")      # too late to cancel
         self.warn["msg"].configure(text="Shutting down now…" if action == "shutdown" else "Going to sleep now…")
 
         def work():
@@ -506,6 +511,18 @@ class App:
                 log.exception("%s failed", action)
                 self.client.ui.put(("action_failed", action, str(exc)[:150]))
         threading.Thread(target=work, daemon=True).start()
+
+    def cancel_warning(self):
+        p = self.pending
+        if not p:                                    # already executing, nothing to cancel
+            return
+        if self.tick_job:
+            self.root.after_cancel(self.tick_job)
+            self.tick_job = None
+        self.pending = None
+        self.close_warning()
+        log.info("%s cancelled by user", p["action"])
+        self.last_var.set(f"Last command: {p['action']} cancelled at {time.strftime('%H:%M:%S')}")
 
     def close_warning(self):
         if self.warn and self.warn["win"].winfo_exists():

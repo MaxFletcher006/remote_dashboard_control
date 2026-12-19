@@ -76,3 +76,40 @@ Rules for the client:
 | WS | `/ws/agent` | PC client socket (above) |
 
 Adding another command (e.g. restart) = add it to `Action` in `server/app/main.py`, to `copy`/`actionLabel` in `frontend/app.js`, and a button in `index.html`.
+
+## Rooms: doorway occupancy (shadow mode)
+
+A Raspberry Pi doorway counter (see the separate `doorway-pi` package) reports how many people are in a room.
+The dashboard shows it in the **Rooms** panel. **It only displays.** Nothing here ever shuts a PC down.
+
+Optional `.env` settings (defaults shown):
+```
+OCCUPANCY_TTL=10        # a room becomes UNKNOWN after this many seconds of silence
+VACANCY_SECONDS=600     # server-side uninterrupted-empty time before "Likely empty" (use 10 only for demos)
+WALL_AGE=5              # max clock difference between Pi and server (keep NTP on both)
+```
+
+Add a room: **Add room sensor** in the dashboard gives a room ID and token (shown once) for the Pi.
+
+Sensor protocol, `wss://HOST/ws/sensor`, JSON text frames:
+
+| Direction | Message |
+|---|---|
+| Pi → server (first, within 10 s) | `{"type":"hello","room_id":"lab_01","token":"...","boot_id":"<new random id per Pi start>"}` |
+| server → Pi | `{"type":"welcome","ttl":10}` |
+| Pi → server (every 2 s and on change) | `{"type":"occupancy","payload":{room_id,boot_id,seq,sent_at,state,occupied,people_count,entries,exits,vacancy_seconds,camera_fresh,reason}}` |
+| server → Pi | `{"type":"ack","seq":N,"ok":true,"detail":"accepted"}` (or `ok:false` with the reason) |
+| Pi → server (clean stop) | `{"type":"offline"}` |
+
+Rules enforced by the server: a duplicate, out-of-order or old-boot message is rejected; `sent_at` must be within
+`WALL_AGE` seconds of the server clock; a sensor can only report for its own room and boot; losing the connection or
+10 s of silence makes the room UNKNOWN (never "empty"); "Likely empty" needs the Pi's own timer **and** an
+uninterrupted fresh server-side timer. State is kept in memory, so a server restart starts from UNKNOWN.
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/api/rooms` | rooms with live occupancy |
+| POST | `/api/rooms` | `{room_id,name}` → `{token}` (shown once) |
+| DELETE | `/api/rooms/{room_id}` | remove room, disconnect sensor |
+
+Tests: `cd server && python -m unittest discover -s tests -v`

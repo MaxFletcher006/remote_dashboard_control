@@ -63,6 +63,24 @@ label input { margin-top: .3rem; color: var(--ink); }
 .bulk { margin-left: auto; display: flex; align-items: center; gap: .5rem; opacity: .6; }
 .bulk.active { opacity: 1; }
 
+/* rooms */
+.rooms { margin-bottom: 1.5rem; }
+.section-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: .5rem 1rem; margin-bottom: .6rem; }
+.section-head .btn { margin-left: auto; }
+.room-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: .75rem; }
+.room { background: var(--panel); border: 1px solid var(--line); border-left: 5px solid #b5bec6; border-radius: var(--r); padding: .75rem .9rem; }
+.room header { display: flex; justify-content: space-between; align-items: center; }
+.room h3 { margin: 0; font-size: 1rem; }
+.room-main { display: flex; align-items: baseline; gap: .75rem; margin: .4rem 0 .2rem; }
+.room-count { font-size: 2.4rem; font-weight: 700; line-height: 1; }
+.room-state { font-weight: 600; }
+.room-detail { margin: 0; font-size: .85rem; }
+.room-occ { border-left-color: var(--accent); }
+.room-pend { border-left-color: #d4a017; }
+.room-vac { border-left-color: #22a555; }
+.room-unk { border-left-color: #b5bec6; }
+.room-unk .room-count, .room-unk .room-state { color: var(--muted); }
+
 /* PC list */
 .pc-table { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
 .pc-row { display: grid; grid-template-columns: 2.5rem minmax(150px, 1.2fr) minmax(150px, 1.2fr) 90px minmax(280px, auto); align-items: center; gap: .5rem; padding: .7rem .9rem .7rem 0; border-top: 1px solid var(--line); }

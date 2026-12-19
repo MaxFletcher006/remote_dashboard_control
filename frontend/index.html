@@ -49,6 +49,28 @@
         <div><strong>{{ stats.total }}</strong> registered</div>
       </section>
 
+      <section class="rooms" aria-label="Room occupancy">
+        <div class="section-head">
+          <h2>Rooms</h2>
+          <span class="muted">Shadow mode: occupancy is shown only. No PC is ever shut down automatically.</span>
+          <button class="btn sm" @click="openAddRoom">Add room sensor</button>
+        </div>
+        <p class="muted" v-if="!rooms.length">No room sensors yet. Add one to see how many people are in a room.</p>
+        <div class="room-grid" v-else>
+          <article v-for="r in rooms" :key="r.room_id" class="room" :class="roomClass(r)">
+            <header>
+              <h3>{{ r.name }}</h3>
+              <button class="btn sm ghost" @click="askRemoveRoom(r)" :aria-label="'Remove ' + r.name">Remove</button>
+            </header>
+            <div class="room-main">
+              <span class="room-count">{{ r.state === 'UNKNOWN' || r.people_count === null ? '?' : r.people_count }}</span>
+              <span class="room-state">{{ roomLabel(r) }}</span>
+            </div>
+            <p class="muted room-detail">{{ roomDetail(r) }}</p>
+          </article>
+        </div>
+      </section>
+
       <section class="toolbar">
         <input class="search" type="search" v-model="search" placeholder="Search by name, host or IP">
         <div class="seg" role="group" aria-label="Filter">
@@ -151,6 +173,39 @@
           <div class="copy"><input readonly :value="addState.result.token"><button class="btn sm" @click="copy(addState.result.token)">Copy</button></div>
         </label>
         <div class="modal-actions"><button class="btn primary" @click="closeAdd">Done</button></div>
+      </template>
+    </div>
+  </div>
+
+  <!-- ============ Add room sensor dialog ============ -->
+  <div class="overlay" v-if="roomAdd" @click.self="closeAddRoom">
+    <div class="modal" role="dialog" aria-modal="true">
+      <template v-if="!roomAdd.result">
+        <h2>Add room sensor</h2>
+        <form @submit.prevent="createRoom">
+          <label>Room name
+            <input v-model.trim="roomAdd.name" @input="onRoomName" maxlength="64" placeholder="Lab 2" required autofocus>
+          </label>
+          <label>Room ID (letters, digits, _ and -)
+            <input v-model.trim="roomAdd.room_id" @input="roomAdd.touched = true" maxlength="64" pattern="[A-Za-z0-9_\-]{1,64}" placeholder="lab_2" required>
+          </label>
+          <p class="error" v-if="roomAdd.error">{{ roomAdd.error }}</p>
+          <div class="modal-actions">
+            <button type="button" class="btn" @click="closeAddRoom">Cancel</button>
+            <button class="btn primary" :disabled="roomAdd.creating">{{ roomAdd.creating ? 'Adding…' : 'Add room' }}</button>
+          </div>
+        </form>
+      </template>
+      <template v-else>
+        <h2>{{ roomAdd.result.room.name }} added</h2>
+        <p>Give these to the doorway counter on the Raspberry Pi. The token is shown only once.</p>
+        <label>Room ID
+          <div class="copy"><input readonly :value="roomAdd.result.room_id"><button class="btn sm" @click="copy(roomAdd.result.room_id)">Copy</button></div>
+        </label>
+        <label>Token
+          <div class="copy"><input readonly :value="roomAdd.result.token"><button class="btn sm" @click="copy(roomAdd.result.token)">Copy</button></div>
+        </label>
+        <div class="modal-actions"><button class="btn primary" @click="closeAddRoom">Done</button></div>
       </template>
     </div>
   </div>

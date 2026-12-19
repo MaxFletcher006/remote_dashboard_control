@@ -16,6 +16,8 @@ createApp({
 
     const pcs = ref({});            // id -> pc
     const logs = ref([]);
+    const rooms = ref([]);
+    const roomAdd = ref(null);
     const wsState = ref('connecting');
     const search = ref('');
     const filter = ref('all');
@@ -76,7 +78,7 @@ createApp({
       disconnectWs();
       token.value = '';
       localStorage.removeItem('labdash_token');
-      pcs.value = {}; logs.value = []; selected.value = [];
+      pcs.value = {}; logs.value = []; rooms.value = []; selected.value = [];
     }
 
     // ---------- live connection ----------
@@ -94,6 +96,7 @@ createApp({
         if (m.type === 'snapshot') {
           pcs.value = Object.fromEntries(m.pcs.map(p => [p.id, p]));
           logs.value = m.logs;
+          rooms.value = m.rooms || [];
           wsState.value = 'live'; retry = 0;
         } else if (m.type === 'pc_update') {
           pcs.value = { ...pcs.value, [m.pc.id]: m.pc };
@@ -101,6 +104,8 @@ createApp({
           const { [m.id]: _, ...rest } = pcs.value;
           pcs.value = rest;
           selected.value = selected.value.filter(i => i !== m.id);
+        } else if (m.type === 'rooms') {
+          rooms.value = m.rooms;
         } else if (m.type === 'log') {
           if (!logs.value.some(l => l.id === m.entry.id)) logs.value = [m.entry, ...logs.value].slice(0, 100);
         }
@@ -218,6 +223,61 @@ createApp({
       catch { toast('Copy failed. Select the text and copy it manually.', 'bad'); }
     }
 
+    // ---------- rooms (doorway occupancy, shadow mode) ----------
+    const roomLabels = { OCCUPIED: 'Occupied', VACANCY_PENDING: 'Checking if empty', VACANT_CANDIDATE: 'Likely empty', UNKNOWN: 'Unknown' };
+    const roomClasses = { OCCUPIED: 'room-occ', VACANCY_PENDING: 'room-pend', VACANT_CANDIDATE: 'room-vac', UNKNOWN: 'room-unk' };
+    const reasonText = {
+      sensor_offline: 'The sensor is not connected',
+      waiting_for_data: 'Sensor connected, waiting for its first reading',
+      heartbeat_timeout: 'No data from the sensor for over 10 seconds',
+      device_offline: 'The sensor disconnected',
+      initial_count_unverified: 'Starting head-count was not confirmed on the Pi',
+      camera_or_inference_stale: 'The camera or detector stopped producing frames',
+      camera_or_inference_gap: 'The camera or detector paused',
+      track_lost_during_crossing: 'A person was lost while crossing the door',
+      track_first_seen_mid_crossing: 'A person was first seen in the middle of the door',
+      untracked_person_in_crossing_band: 'A person at the door could not be tracked',
+      crossing_band_not_observed: 'A crossing was not observed properly',
+      count_underflow: 'The count would have gone below zero',
+      inside_person_but_zero_count: 'A person was seen inside while the count was zero',
+      invalid_track_position: 'Invalid camera position',
+      process_stopped: 'The counter program stopped',
+    };
+    const fmtDur = s => (s >= 60 ? Math.round(s / 60) + ' min' : Math.round(s) + ' s');
+    const roomLabel = r => roomLabels[r.state] || r.state;
+    const roomClass = r => roomClasses[r.state] || 'room-unk';
+    function roomDetail(r) {
+      if (r.state === 'UNKNOWN') return reasonText[r.reason] || (r.reason || 'No data').replaceAll('_', ' ');
+      if (r.state === 'OCCUPIED') return `${r.entries} in, ${r.exits} out since the counter started`;
+      if (r.state === 'VACANCY_PENDING') return `Empty for ${fmtDur(r.server_zero_seconds || 0)} of ${fmtDur(r.vacancy_delay)} needed`;
+      return `Empty for over ${fmtDur(r.vacancy_delay)}. No action taken (shadow mode)`;
+    }
+    const slug = t => t.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 64);
+    const openAddRoom = () => { roomAdd.value = { name: '', room_id: '', touched: false, creating: false, error: '', result: null }; };
+    const closeAddRoom = () => { roomAdd.value = null; };
+    function onRoomName() { const s = roomAdd.value; if (!s.touched) s.room_id = slug(s.name); }
+
+    async function createRoom() {
+      const s = roomAdd.value;
+      s.creating = true; s.error = '';
+      try { s.result = await api('/api/rooms', { method: 'POST', body: JSON.stringify({ room_id: s.room_id, name: s.name }) }); }
+      catch (e) { s.error = e.message; }
+      finally { s.creating = false; }
+    }
+
+    function askRemoveRoom(r) {
+      confirmState.value = {
+        title: `Remove ${r.name}?`,
+        message: 'The sensor is disconnected and its token stops working. You can add the room again later with a new token.',
+        names: [], danger: true, confirmLabel: 'Remove room',
+        run: async () => {
+          confirmState.value = null;
+          try { await api('/api/rooms/' + encodeURIComponent(r.room_id), { method: 'DELETE' }); toast(`${r.name} removed`, 'good'); }
+          catch (e) { toast(e.message, 'bad'); }
+        },
+      };
+    }
+
     // ---------- lifecycle ----------
     let tick;
     onMounted(() => { tick = setInterval(() => { now.value = Date.now(); }, 15000); connectWs(); });
@@ -228,6 +288,7 @@ createApp({
       wsState, search, filter, filtered, stats, selected, selectedOnline, allVisibleSelected, toggleAll,
       busy, ask, logs, toasts, confirmState, addState, openAdd, closeAdd, createPc, askRemove, copy: copyText,
       timeAgo, fmtTime, statusClass, actionLabel, statusLabel,
+      rooms, roomAdd, openAddRoom, closeAddRoom, onRoomName, createRoom, askRemoveRoom, roomLabel, roomClass, roomDetail,
     };
   },
 }).mount('#app');

@@ -22,6 +22,12 @@ def init() -> None:
             last_seen  REAL,
             created_at REAL NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS rooms (
+            id         TEXT PRIMARY KEY,
+            name       TEXT NOT NULL,
+            token_hash TEXT NOT NULL,
+            created_at REAL NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS command_log (
             id      INTEGER PRIMARY KEY AUTOINCREMENT,
             ts      REAL NOT NULL,
@@ -89,3 +95,27 @@ def add_log(pc_id: str, pc_name: str, action: str, status: str, detail: str, adm
 def recent_logs(limit: int = 50) -> list[dict]:
     rows = _conn.execute("SELECT * FROM command_log ORDER BY id DESC LIMIT ?", (limit,))
     return [dict(r) for r in rows]
+
+
+# ---------------------------------------------------------------- rooms (doorway sensors)
+def list_rooms() -> list[dict]:
+    return [dict(r) for r in _conn.execute("SELECT * FROM rooms ORDER BY name COLLATE NOCASE")]
+
+
+def get_room(room_id: str) -> dict | None:
+    row = _conn.execute("SELECT * FROM rooms WHERE id = ?", (room_id,)).fetchone()
+    return dict(row) if row else None
+
+
+def create_room(room_id: str, name: str, token_hash: str) -> dict:
+    """Raises sqlite3.IntegrityError if the room id already exists."""
+    _conn.execute("INSERT INTO rooms (id, name, token_hash, created_at) VALUES (?, ?, ?, ?)",
+                  (room_id, name, token_hash, time.time()))
+    _conn.commit()
+    return get_room(room_id)
+
+
+def delete_room(room_id: str) -> bool:
+    cur = _conn.execute("DELETE FROM rooms WHERE id = ?", (room_id,))
+    _conn.commit()
+    return cur.rowcount > 0

@@ -1,6 +1,8 @@
 import asyncio
 import hmac
+import json
 import logging
+import sqlite3
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -11,7 +13,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import db
+from . import db, occupancy
 from .config import settings
 from .manager import manager
 from .security import create_token, decode_token, hash_token, new_agent_token, verify_password
@@ -21,6 +23,10 @@ logging.basicConfig(level=logging.INFO)
 
 FRONTEND_DIR = Path(__file__).resolve().parents[2] / "frontend"
 Action = Literal["lock", "sleep", "shutdown"]
+
+# Doorway occupancy (shadow mode: display only, never triggers a command)
+store = occupancy.StateStore(settings.occupancy_ttl, settings.vacancy_seconds, settings.wall_age)
+sensors: dict[str, WebSocket] = {}      # room_id -> connected sensor socket
 
 
 async def watchdog() -> None:
@@ -32,9 +38,10 @@ async def watchdog() -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     db.init()
-    task = asyncio.create_task(watchdog())
+    tasks = [asyncio.create_task(watchdog()), asyncio.create_task(rooms_loop())]
     yield
-    task.cancel()
+    for t in tasks:
+        t.cancel()
 
 
 app = FastAPI(title="Lab PC Control", lifespan=lifespan, docs_url=None, redoc_url=None)
@@ -187,7 +194,8 @@ async def admin_ws(ws: WebSocket):
             await ws.close(code=4401)
             return
         manager.admins.add(ws)
-        await ws.send_json({"type": "snapshot", "pcs": manager.snapshot(), "logs": db.recent_logs(50)})
+        await ws.send_json({"type": "snapshot", "pcs": manager.snapshot(), "logs": db.recent_logs(50),
+                            "rooms": rooms_snapshot()})
         while True:
             await ws.receive_text()      # nothing expected; keeps the socket open
     except (WebSocketDisconnect, asyncio.TimeoutError):
@@ -196,6 +204,137 @@ async def admin_ws(ws: WebSocket):
         log.exception("Admin socket error")
     finally:
         manager.admins.discard(ws)
+
+
+# ------------------------------------------------------------------ rooms (doorway occupancy)
+def rooms_snapshot() -> list[dict]:
+    views = store.view(time.monotonic())
+    out = []
+    for row in db.list_rooms():
+        rid = row["id"]
+        connected = rid in sensors
+        v = views.get(rid) or {
+            "state": "UNKNOWN", "occupied": None, "people_count": None, "entries": 0, "exits": 0,
+            "camera_fresh": False, "reason": "waiting_for_data" if connected else "sensor_offline",
+            "server_zero_seconds": 0, "last_message_age_s": None, "vacancy_delay": settings.vacancy_seconds,
+        }
+        out.append({
+            "room_id": rid, "name": row["name"] or rid, "connected": connected,
+            "mode": "SHADOW", "allow_shutdown": False,
+            **{k: v.get(k) for k in ("state", "occupied", "people_count", "entries", "exits", "camera_fresh",
+                                     "reason", "last_message_age_s", "vacancy_delay")},
+            "server_zero_seconds": v.get("server_zero_seconds", 0),
+        })
+    return out
+
+
+async def broadcast_rooms() -> None:
+    if manager.admins:
+        await manager.broadcast({"type": "rooms", "rooms": rooms_snapshot()})
+
+
+async def rooms_loop() -> None:
+    while True:                      # state also changes with time alone, so push it regularly
+        await asyncio.sleep(2)
+        try:
+            await broadcast_rooms()
+        except Exception:
+            log.exception("rooms broadcast failed")
+
+
+class RoomCreate(BaseModel):
+    room_id: str = Field(pattern=r"^[A-Za-z0-9_-]{1,64}$")
+    name: str = Field(default="", max_length=64)
+
+
+@app.get("/api/rooms")
+async def list_rooms(_: str = Depends(current_admin)):
+    return rooms_snapshot()
+
+
+@app.post("/api/rooms", status_code=201)
+async def create_room(body: RoomCreate, _: str = Depends(current_admin)):
+    token = new_agent_token()
+    try:
+        db.create_room(body.room_id, body.name.strip(), hash_token(token))
+    except sqlite3.IntegrityError:
+        raise HTTPException(409, "A room with this ID already exists")
+    await broadcast_rooms()
+    room = next(r for r in rooms_snapshot() if r["room_id"] == body.room_id)
+    return {"room": room, "room_id": body.room_id, "token": token}      # token is shown once
+
+
+@app.delete("/api/rooms/{room_id}")
+async def delete_room(room_id: str, _: str = Depends(current_admin)):
+    ws = sensors.pop(room_id, None)
+    if ws:
+        try:
+            await ws.close(code=4001)
+        except Exception:
+            pass
+    if not db.delete_room(room_id):
+        raise HTTPException(404, "Room not found")
+    store.forget(room_id)
+    await broadcast_rooms()
+    return {"ok": True}
+
+
+@app.websocket("/ws/sensor")
+async def sensor_ws(ws: WebSocket):
+    """Doorway counter (Raspberry Pi). Protocol is documented in the README."""
+    await ws.accept()
+    room_id = boot_id = None
+    try:
+        raw = await asyncio.wait_for(ws.receive_text(), timeout=10)
+        hello = json.loads(raw) if len(raw) <= 2048 else {}
+        room = db.get_room(str(hello.get("room_id", "")))
+        token_ok = bool(room) and hmac.compare_digest(room["token_hash"], hash_token(str(hello.get("token", ""))))
+        if hello.get("type") != "hello" or not token_ok or not occupancy.valid_room(hello.get("boot_id")):
+            await ws.close(code=4401)
+            return
+        room_id, boot_id = room["id"], hello["boot_id"]
+        old = sensors.get(room_id)
+        sensors[room_id] = ws
+        if old:                                    # a restarted Pi replaces its stale connection
+            try:
+                await old.close(code=4000)
+            except Exception:
+                pass
+        await ws.send_json({"type": "welcome", "ttl": settings.occupancy_ttl})
+        log.info("Sensor connected: %s", room_id)
+        await broadcast_rooms()
+
+        while True:
+            raw = await ws.receive_text()
+            if len(raw) > 8192:
+                continue
+            msg = json.loads(raw)
+            kind = msg.get("type")
+            if kind == "occupancy":
+                p = msg.get("payload")
+                if isinstance(p, dict) and p.get("boot_id") != boot_id:
+                    ok, detail = False, "boot id differs from hello"
+                else:
+                    ok, detail = store.ingest(room_id, "occupancy", p, time.monotonic(), time.time())
+                if not ok:
+                    log.warning("Rejected %s: %s", room_id, detail)
+                await ws.send_json({"type": "ack", "seq": p.get("seq") if isinstance(p, dict) else None,
+                                    "ok": ok, "detail": detail})
+            elif kind == "offline":
+                store.mark_offline(room_id, boot_id)
+    except (WebSocketDisconnect, asyncio.TimeoutError, ValueError):
+        pass
+    except Exception:
+        log.exception("Sensor socket error (%s)", room_id)
+    finally:
+        if room_id and sensors.get(room_id) is ws:
+            del sensors[room_id]
+            store.mark_offline(room_id, boot_id)          # connection lost => UNKNOWN, never "empty"
+            log.info("Sensor disconnected: %s", room_id)
+            try:
+                await broadcast_rooms()
+            except Exception:
+                pass
 
 
 # ------------------------------------------------------------------ frontend (must be last)

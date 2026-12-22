@@ -1,0 +1,76 @@
+{
+  "scenarios": [
+    {
+      "reduction_pct": 10,
+      "saved_hours_per_day": 1.66,
+      "lights_only": {
+        "daily_kwh": 10.53,
+        "monthly_kwh": 316.01,
+        "yearly_kwh": 3844.82,
+        "yearly_co2_kg": 3168.13,
+        "yearly_cost_mnt": 1076549.0
+      },
+      "all_equipment": {
+        "daily_kwh": 222.62,
+        "monthly_kwh": 6678.5,
+        "yearly_kwh": 81255.05,
+        "yearly_co2_kg": 66954.16,
+        "yearly_cost_mnt": 22751413.0
+      }
+    },
+    {
+      "reduction_pct": 15,
+      "saved_hours_per_day": 2.48,
+      "lights_only": {
+        "daily_kwh": 15.8,
+        "monthly_kwh": 474.02,
+        "yearly_kwh": 5767.23,
+        "yearly_co2_kg": 4752.2,
+        "yearly_cost_mnt": 1614824.0
+      },
+      "all_equipment": {
+        "daily_kwh": 333.92,
+        "monthly_kwh": 10017.75,
+        "yearly_kwh": 121882.57,
+        "yearly_co2_kg": 100431.24,
+        "yearly_cost_mnt": 34127119.0
+      }
+    },
+    {
+      "reduction_pct": 25,
+      "saved_hours_per_day": 4.14,
+      "lights_only": {
+        "daily_kwh": 26.33,
+        "monthly_kwh": 790.03,
+        "yearly_kwh": 9612.05,
+        "yearly_co2_kg": 7920.33,
+        "yearly_cost_mnt": 2691373.0
+      },
+      "all_equipment": {
+        "daily_kwh": 556.54,
+        "monthly_kwh": 16696.24,
+        "yearly_kwh": 203137.61,
+        "yearly_co2_kg": 167385.39,
+        "yearly_cost_mnt": 56878532.0
+      }
+    },
+    {
+      "reduction_pct": 50,
+      "saved_hours_per_day": 8.28,
+      "lights_only": {
+        "daily_kwh": 52.67,
+        "monthly_kwh": 1580.06,
+        "yearly_kwh": 19224.09,
+        "yearly_co2_kg": 15840.65,
+        "yearly_cost_mnt": 5382746.0
+      },
+      "all_equipment": {
+        "daily_kwh": 1113.08,
+        "monthly_kwh": 33392.48,
+        "yearly_kwh": 406275.23,
+        "yearly_co2_kg": 334770.79,
+        "yearly_cost_mnt": 113757063.0
+      }
+    }
+  ]
+}

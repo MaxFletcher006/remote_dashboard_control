@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="mn">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Эрчим хүчний хяналт · МУИС, 8-р байр</title>
+  <link rel="stylesheet" href="energy.css">
+</head>
+<body>
+<header class="topbar">
+  <div>
+    <h1>Эрчим хүчний хяналт</h1>
+    <p>МУИС, хичээлийн 8-р байр. Тогтвортой хөгжлийн симуляци</p>
+  </div>
+  <a class="btn" href="/">Компьютерын удирдлага (админ)</a>
+</header>
+
+<main class="page">
+  <p id="loadError" class="notice bad" hidden></p>
+
+  <div class="filters">
+    <div class="seg" id="building" role="group" aria-label="Байр"></div>
+    <div class="seg" id="period" role="group" aria-label="Хугацаа"></div>
+  </div>
+
+  <section class="kpis" aria-label="Үндсэн үзүүлэлт">
+    <div class="hero"><span class="label" id="heroLabel"></span><strong id="kKwh"></strong><span class="sub" id="kKwhSub"></span></div>
+    <div><span class="label">CO₂ ялгарал</span><strong id="kCo2"></strong><span class="sub" id="kCo2Sub"></span></div>
+    <div><span class="label">Цахилгааны зардал</span><strong id="kCost"></strong><span class="sub" id="kCostSub"></span></div>
+    <div><span class="label">Суурилагдсан чадал</span><strong id="kKw"></strong><span class="sub" id="kKwSub"></span></div>
+  </section>
+
+  <section class="notice" id="hoursNotice">
+    <p id="hoursText"></p>
+    <button class="btn" id="hoursToggle"></button>
+  </section>
+
+  <section class="panel">
+    <h2>Хэмнэлтийн симуляци</h2>
+    <p class="muted">Төхөөрөмжийг өдөрт хэдэн хувиар бага ажиллуулахаа сонгоод үр дүнг харна уу. Энэ бол тооцоолол, ямар ч төхөөрөмжийг унтраахгүй.</p>
+    <div class="sim">
+      <div>
+        <div class="presets" id="presets" role="group" aria-label="Бэлэн хувилбар"></div>
+        <div id="sliders"></div>
+        <details>
+          <summary>Тооцооллын үзүүлэлт</summary>
+          <div class="params" id="params"></div>
+          <button class="btn" id="reset">Анхны утга руу буцаах</button>
+        </details>
+      </div>
+      <div aria-live="polite">
+        <div class="saved">
+          <div><span class="label" id="savedLabel"></span><strong id="sKwh"></strong></div>
+          <div><span class="label">CO₂ бууралт</span><strong id="sCo2"></strong></div>
+          <div><span class="label">Хэмнэх мөнгө</span><strong id="sCost"></strong></div>
+        </div>
+        <div class="legend" id="legend"></div>
+        <div id="compare"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="head">
+      <h2>Өрөө тус бүрийн хэрэглээ</h2>
+      <div class="seg" id="roomView" role="group" aria-label="Харагдац"></div>
+    </div>
+    <p class="muted" id="roomNote"></p>
+    <div class="legend" id="legend2"></div>
+    <div id="rooms"></div>
+  </section>
+
+  <section class="panel">
+    <h2>Гэрлийн бодит хэмжилт</h2>
+    <p class="muted">207, 302 тоот өрөөнд 30 минут тутам хэмжсэн. Нэг нүд нь нэг цаг.</p>
+    <div class="heatkey" id="heatkey"></div>
+    <div class="heats" id="heats"></div>
+  </section>
+
+  <section class="panel" id="livePanel" hidden>
+    <div class="head"><h2>Компьютерын одоогийн төлөв</h2><span class="muted" id="liveTime"></span></div>
+    <p class="muted">Удирдлагын системээс зөвхөн уншина. Тушаал илгээхгүй.</p>
+    <div id="live"></div>
+  </section>
+
+  <section class="panel two">
+    <div>
+      <h2>Тогтвортой хөгжлийн зорилго</h2>
+      <dl>
+        <dt>ТХЗ 7. Сэргээгдэх эрчим хүч</dt><dd>Эрчим хүчний хэрэглээг (кВт·ц) хэмжиж, үр ашгийг нэмэгдүүлэх.</dd>
+        <dt>ТХЗ 12. Хариуцлагатай хэрэглээ</dt><dd>Илүүдэл ажиллагааг өрөө, төхөөрөмжөөр нь илрүүлж бууруулах.</dd>
+        <dt>ТХЗ 13. Уур амьсгалын өөрчлөлт</dt><dd>Хэмнэсэн эрчим хүчийг CO₂-ын бууралтаар илэрхийлэх.</dd>
+      </dl>
+    </div>
+    <div>
+      <h2>Тооцоолол хэр найдвартай вэ</h2>
+      <ul>
+        <li>Дүн нь тоолуурын заалт биш, төхөөрөмжийн тоо, чадлаас гаргасан тооцоолол.</li>
+        <li>Компьютерын чадлыг тэжээлийн блокийн дээд хүчин чадлаар авсан. Бодит хэрэглээ үүнээс ихэвчлэн хамаагүй бага.</li>
+        <li>Хоёр өрөөний гэрлийн цагийг бүх өрөө, бүх төхөөрөмжид хэрэглэсэн.</li>
+        <li>Жагсаалтад 7-р байрны өрөө мөн орсон. Дээрх шүүлтүүрээр салгаж болно.</li>
+      </ul>
+    </div>
+  </section>
+</main>
+<div id="tip" class="tip" role="status" hidden></div>
+<script src="energy.js"></script>
+</body>
+</html>

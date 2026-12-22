@@ -39,7 +39,6 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 #nav a:hover { background: var(--raise); color: var(--ink); }
 #nav a[aria-current] { background: var(--accent-bg); color: var(--ink); font-weight: 600; }
 #nav a[aria-current] svg { color: var(--accent); }
-#nav .admin { margin-top: auto; }
 .side-foot { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--line); padding: .8rem .35rem 0; }
 .icon-btn { width: 36px; height: 36px; display: grid; place-items: center; border: 0; border-radius: 8px; background: none; color: var(--muted); cursor: pointer; }
 .icon-btn:hover { background: var(--raise); color: var(--ink); }
@@ -143,7 +142,7 @@ tfoot td { font-weight: 600; }
   .side { position: sticky; z-index: 4; height: auto; display: grid; grid-template-columns: 1fr auto; gap: .6rem; padding: .75rem 1rem .5rem; border-right: 0; border-bottom: 1px solid var(--line); }
   .side-foot { border: 0; padding: 0; }
   #nav { grid-column: 1 / -1; grid-row: 2; flex-direction: row; overflow-x: auto; }
-  #nav a { white-space: nowrap; padding: .5rem .75rem; } #nav a svg { display: none; } #nav .admin { margin: 0; }
+  #nav a { white-space: nowrap; padding: .5rem .75rem; } #nav a svg { display: none; }
   .page { padding: 1.25rem 1rem 2rem; }
 }
 @media (max-width: 820px) {

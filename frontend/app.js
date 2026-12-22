@@ -1,10 +1,24 @@
 const { createApp, ref, reactive, computed, onMounted, onBeforeUnmount } = Vue;
 
-const actionLabel = { lock: 'Lock', sleep: 'Sleep', shutdown: 'Shut down' };
+const actionLabel = { lock: 'Түгжих', sleep: 'Унтуулах', shutdown: 'Унтраах' };
+const filterLabel = { all: 'Бүгд', online: 'Асаалттай', offline: 'Унтраалттай' };
 const statusLabel = {
-  ok: 'Done', failed: 'Failed', offline: 'Offline', timeout: 'No reply',
-  disconnected: 'Sent', error: 'Error', unknown: 'Not found',
+  ok: 'Биелсэн', failed: 'Амжилтгүй', offline: 'Унтраалттай', timeout: 'Хариу ирээгүй',
+  disconnected: 'Илгээсэн', error: 'Алдаа', unknown: 'Олдсонгүй',
 };
+// The server answers in English; anything not listed here is shown as it came.
+const serverTexts = {
+  'Not authenticated': 'Нэвтрээгүй байна',
+  'Too many failed attempts. Try again in a few minutes.': 'Хэт олон удаа буруу оролдлоо. Хэдэн минутын дараа дахин оролдоно уу.',
+  'Wrong username or password': 'Нэвтрэх нэр эсвэл нууц үг буруу байна',
+  'PC not found': 'Компьютер олдсонгүй',
+  'Room not found': 'Өрөө олдсонгүй',
+  'A room with this ID already exists': 'Ийм ID-тай өрөө бүртгэлтэй байна',
+  'PC is offline': 'Компьютер холбогдоогүй байна',
+  'PC disconnected before acknowledging (it may be shutting down)': 'Хариу өгөхөөс өмнө салсан (унтарч байж магадгүй)',
+  'Command failed': 'Команд биелсэнгүй',
+};
+const serverText = t => serverTexts[t] || t.replace(/^No acknowledgement within (.+)s$/, '$1 секундэд хариу ирсэнгүй');
 
 createApp({
   setup() {
@@ -44,22 +58,28 @@ createApp({
           ...(opts.headers || {}),
         },
       });
-      if (res.status === 401 && token.value) { logout(); throw new Error('Session expired. Sign in again.'); }
+      if (res.status === 401 && token.value) { logout(); throw new Error('Нэвтрэлтийн хугацаа дууссан. Дахин нэвтэрнэ үү.'); }
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : `Request failed (${res.status})`);
+      if (!res.ok) throw new Error(typeof data.detail === 'string' ? serverText(data.detail) : `Хүсэлт амжилтгүй (${res.status})`);
       return data;
     }
 
     function timeAgo(ts) {
-      if (!ts) return 'never';
+      if (!ts) return '—';
       const s = Math.max(0, Math.floor((now.value - ts * 1000) / 1000));
-      if (s < 60) return 'just now';
-      if (s < 3600) return Math.floor(s / 60) + ' min ago';
-      if (s < 86400) return Math.floor(s / 3600) + ' h ago';
-      return Math.floor(s / 86400) + ' d ago';
+      if (s < 60) return 'дөнгөж сая';
+      if (s < 3600) return Math.floor(s / 60) + ' мин өмнө';
+      if (s < 86400) return Math.floor(s / 3600) + ' цагийн өмнө';
+      return Math.floor(s / 86400) + ' өдрийн өмнө';
     }
-    const fmtTime = ts => new Date(ts * 1000).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    const fmtTime = ts => new Date(ts * 1000).toLocaleString('en-CA', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
     const statusClass = s => (s === 'ok' ? 'good' : s === 'disconnected' ? 'info' : 'bad');
+
+    function toggleTheme() {        // same saved choice as the energy pages
+      const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+      document.documentElement.dataset.theme = next;
+      try { localStorage.setItem('energy_theme', next); } catch { /* storage blocked: the choice lasts until reload */ }
+    }
 
     // ---------- auth ----------
     async function login() {
@@ -152,9 +172,8 @@ createApp({
 
     // ---------- commands ----------
     const dialogCopy = {
-      lock:     { title: 'Lock',      verb: 'Lock',      note: 'The user will need to sign in again.' },
-      sleep:    { title: 'Sleep',     verb: 'Sleep',     note: 'Unsaved work stays in memory, but the PC goes offline until someone wakes it.' },
-      shutdown: { title: 'Shut down', verb: 'Shut down', note: 'Unsaved work will be lost and the PC stays off until someone turns it on.' },
+      sleep:    { question: 'компьютерыг унтуулах уу?', note: 'Хадгалаагүй ажил санах ойд үлдэнэ. Хүн сэрээх хүртэл компьютер холбогдохгүй.' },
+      shutdown: { question: 'компьютерыг унтраах уу?', note: 'Хадгалаагүй ажил устана. Хүн асаах хүртэл компьютер унтраалттай байна.' },
     };
 
     function ask(action, ids) {
@@ -163,11 +182,11 @@ createApp({
       if (action === 'lock') return send(action, ids);   // low impact: no confirmation
       const c = dialogCopy[action];
       confirmState.value = {
-        title: `${c.title} ${names.length === 1 ? names[0] : names.length + ' computers'}?`,
+        title: `${names.length === 1 ? names[0] : names.length} ${c.question}`,
         message: c.note,
         names,
         danger: action === 'shutdown',
-        confirmLabel: names.length === 1 ? c.verb : `${c.verb} ${names.length}`,
+        confirmLabel: names.length === 1 ? actionLabel[action] : `${actionLabel[action]} (${names.length})`,
         run: () => { confirmState.value = null; send(action, ids); },
       };
     }
@@ -179,14 +198,14 @@ createApp({
         const r = data.results;
         if (r.length === 1) {
           const x = r[0];
-          const label = actionLabel[action].toLowerCase();
-          if (x.status === 'ok') toast(`${x.name}: ${label} command completed`, 'good');
-          else if (x.status === 'disconnected') toast(`${x.name}: ${label} command sent. The PC went offline.`, 'info');
-          else toast(`${x.name || x.pc_id}: ${x.detail || statusLabel[x.status]}`, 'bad');
+          const label = actionLabel[action];
+          if (x.status === 'ok') toast(`${x.name}: «${label}» команд биелсэн`, 'good');
+          else if (x.status === 'disconnected') toast(`${x.name}: «${label}» команд илгээсэн. Компьютер салсан.`, 'info');
+          else toast(`${x.name || x.pc_id}: ${x.detail ? serverText(x.detail) : statusLabel[x.status]}`, 'bad');
         } else {
           const okCount = r.filter(x => ['ok', 'disconnected'].includes(x.status)).length;
           const failed = r.filter(x => !['ok', 'disconnected'].includes(x.status));
-          toast(`${actionLabel[action]}: ${okCount} of ${r.length} sent` + (failed.length ? `. Failed: ${failed.map(x => x.name).join(', ')}` : ''),
+          toast(`${actionLabel[action]}: ${r.length}-с ${okCount} нь илгээгдсэн` + (failed.length ? `. Амжилтгүй: ${failed.map(x => x.name).join(', ')}` : ''),
                 failed.length ? 'bad' : 'good');
         }
       } catch (e) { toast(e.message, 'bad'); }
@@ -207,50 +226,50 @@ createApp({
 
     function askRemove(pc) {
       confirmState.value = {
-        title: `Remove ${pc.name}?`,
-        message: 'The PC is disconnected and its token stops working. You can add it again later with a new token.',
-        names: [], danger: true, confirmLabel: 'Remove PC',
+        title: `${pc.name} компьютерыг хасах уу?`,
+        message: 'Компьютер салж, токен нь хүчингүй болно. Дараа шинэ токеноор дахин нэмж болно.',
+        names: [], danger: true, confirmLabel: 'Хасах',
         run: async () => {
           confirmState.value = null;
-          try { await api('/api/pcs/' + pc.id, { method: 'DELETE' }); toast(`${pc.name} removed`, 'good'); }
+          try { await api('/api/pcs/' + pc.id, { method: 'DELETE' }); toast(`${pc.name} хасагдлаа`, 'good'); }
           catch (e) { toast(e.message, 'bad'); }
         },
       };
     }
 
     async function copyText(text) {
-      try { await navigator.clipboard.writeText(text); toast('Copied', 'good'); }
-      catch { toast('Copy failed. Select the text and copy it manually.', 'bad'); }
+      try { await navigator.clipboard.writeText(text); toast('Хуулсан', 'good'); }
+      catch { toast('Хуулж чадсангүй. Текстийг сонгоод гараар хуулна уу.', 'bad'); }
     }
 
     // ---------- rooms (doorway occupancy, shadow mode) ----------
-    const roomLabels = { OCCUPIED: 'Occupied', VACANCY_PENDING: 'Checking if empty', VACANT_CANDIDATE: 'Likely empty', UNKNOWN: 'Unknown' };
+    const roomLabels = { OCCUPIED: 'Хүнтэй', VACANCY_PENDING: 'Хүнгүй эсэхийг шалгаж байна', VACANT_CANDIDATE: 'Хүнгүй байж болзошгүй', UNKNOWN: 'Тодорхойгүй' };
     const roomClasses = { OCCUPIED: 'room-occ', VACANCY_PENDING: 'room-pend', VACANT_CANDIDATE: 'room-vac', UNKNOWN: 'room-unk' };
     const reasonText = {
-      sensor_offline: 'The sensor is not connected',
-      waiting_for_data: 'Sensor connected, waiting for its first reading',
-      heartbeat_timeout: 'No data from the sensor for over 10 seconds',
-      device_offline: 'The sensor disconnected',
-      initial_count_unverified: 'Starting head-count was not confirmed on the Pi',
-      camera_or_inference_stale: 'The camera or detector stopped producing frames',
-      camera_or_inference_gap: 'The camera or detector paused',
-      track_lost_during_crossing: 'A person was lost while crossing the door',
-      track_first_seen_mid_crossing: 'A person was first seen in the middle of the door',
-      untracked_person_in_crossing_band: 'A person at the door could not be tracked',
-      crossing_band_not_observed: 'A crossing was not observed properly',
-      count_underflow: 'The count would have gone below zero',
-      inside_person_but_zero_count: 'A person was seen inside while the count was zero',
-      invalid_track_position: 'Invalid camera position',
-      process_stopped: 'The counter program stopped',
+      sensor_offline: 'Мэдрэгч холбогдоогүй',
+      waiting_for_data: 'Мэдрэгч холбогдсон, эхний өгөгдлийг хүлээж байна',
+      heartbeat_timeout: 'Мэдрэгчээс 10 секундээс удаан өгөгдөл ирээгүй',
+      device_offline: 'Мэдрэгч салсан',
+      initial_count_unverified: 'Эхний хүний тоог Pi дээр баталгаажуулаагүй',
+      camera_or_inference_stale: 'Камер эсвэл илрүүлэгч зогссон',
+      camera_or_inference_gap: 'Камер эсвэл илрүүлэгч түр зогссон',
+      track_lost_during_crossing: 'Хаалгаар өнгөрөх үед хүнийг алдсан',
+      track_first_seen_mid_crossing: 'Хүн хаалганы дунд анх илэрсэн',
+      untracked_person_in_crossing_band: 'Хаалганд байсан хүнийг мөрдөж чадаагүй',
+      crossing_band_not_observed: 'Хаалгаар өнгөрснийг бүрэн ажиглаагүй',
+      count_underflow: 'Хүний тоо тэгээс бага болох байсан',
+      inside_person_but_zero_count: 'Тоо тэг байхад өрөөнд хүн илэрсэн',
+      invalid_track_position: 'Камерын байрлал буруу',
+      process_stopped: 'Тоолуурын програм зогссон',
     };
-    const fmtDur = s => (s >= 60 ? Math.round(s / 60) + ' min' : Math.round(s) + ' s');
+    const fmtDur = s => (s >= 60 ? Math.round(s / 60) + ' мин' : Math.round(s) + ' с');
     const roomLabel = r => roomLabels[r.state] || r.state;
     const roomClass = r => roomClasses[r.state] || 'room-unk';
     function roomDetail(r) {
-      if (r.state === 'UNKNOWN') return reasonText[r.reason] || (r.reason || 'No data').replaceAll('_', ' ');
-      if (r.state === 'OCCUPIED') return `${r.entries} in, ${r.exits} out since the counter started`;
-      if (r.state === 'VACANCY_PENDING') return `Empty for ${fmtDur(r.server_zero_seconds || 0)} of ${fmtDur(r.vacancy_delay)} needed`;
-      return `Empty for over ${fmtDur(r.vacancy_delay)}. No action taken (shadow mode)`;
+      if (r.state === 'UNKNOWN') return reasonText[r.reason] || (r.reason || 'Өгөгдөл алга').replaceAll('_', ' ');
+      if (r.state === 'OCCUPIED') return `Тоолуур ассанаас хойш ${r.entries} орж, ${r.exits} гарсан`;
+      if (r.state === 'VACANCY_PENDING') return `${fmtDur(r.server_zero_seconds || 0)} хүнгүй (шаардлагатай: ${fmtDur(r.vacancy_delay)})`;
+      return `${fmtDur(r.vacancy_delay)}-с удаан хүнгүй. Ямар ч үйлдэл хийгээгүй`;
     }
     const slug = t => t.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 64);
     const openAddRoom = () => { roomAdd.value = { name: '', room_id: '', touched: false, creating: false, error: '', result: null }; };
@@ -267,12 +286,12 @@ createApp({
 
     function askRemoveRoom(r) {
       confirmState.value = {
-        title: `Remove ${r.name}?`,
-        message: 'The sensor is disconnected and its token stops working. You can add the room again later with a new token.',
-        names: [], danger: true, confirmLabel: 'Remove room',
+        title: `${r.name} өрөөний мэдрэгчийг хасах уу?`,
+        message: 'Мэдрэгч салж, токен нь хүчингүй болно. Дараа шинэ токеноор дахин нэмж болно.',
+        names: [], danger: true, confirmLabel: 'Хасах',
         run: async () => {
           confirmState.value = null;
-          try { await api('/api/rooms/' + encodeURIComponent(r.room_id), { method: 'DELETE' }); toast(`${r.name} removed`, 'good'); }
+          try { await api('/api/rooms/' + encodeURIComponent(r.room_id), { method: 'DELETE' }); toast(`${r.name} хасагдлаа`, 'good'); }
           catch (e) { toast(e.message, 'bad'); }
         },
       };
@@ -287,7 +306,7 @@ createApp({
       token, form, loginError, loggingIn, login, logout,
       wsState, search, filter, filtered, stats, selected, selectedOnline, allVisibleSelected, toggleAll,
       busy, ask, logs, toasts, confirmState, addState, openAdd, closeAdd, createPc, askRemove, copy: copyText,
-      timeAgo, fmtTime, statusClass, actionLabel, statusLabel,
+      timeAgo, fmtTime, statusClass, actionLabel, statusLabel, filterLabel, serverText, toggleTheme,
       rooms, roomAdd, openAddRoom, closeAddRoom, onRoomName, createRoom, askRemoveRoom, roomLabel, roomClass, roomDetail,
     };
   },

@@ -41,7 +41,7 @@ server {
 
 ## Adding a PC
 
-Sign in, press **Add PC**, enter a name. You get a `pc_id` and a `token` (shown once, only its hash is stored).
+Sign in, press **Компьютер нэмэх** (Add PC), enter a name. You get a `pc_id` and a `token` (shown once, only its hash is stored).
 Those two values go into the PC client's config.
 
 ## PC client protocol (for the next step)
@@ -75,12 +75,12 @@ Rules for the client:
 | WS | `/ws/admin` | first message `{"type":"auth","token":"<jwt>"}`, then live `snapshot`, `pc_update`, `pc_removed`, `log` events |
 | WS | `/ws/agent` | PC client socket (above) |
 
-Adding another command (e.g. restart) = add it to `Action` in `server/app/main.py`, to `copy`/`actionLabel` in `frontend/app.js`, and a button in `index.html`.
+Adding another command (e.g. restart) = add it to `Action` in `server/app/main.py`, to `dialogCopy`/`actionLabel` in `frontend/app.js`, and a button in `index.html`.
 
 ## Rooms: doorway occupancy (shadow mode)
 
 A Raspberry Pi doorway counter (see the separate `doorway-pi` package) reports how many people are in a room.
-The dashboard shows it in the **Rooms** panel. **It only displays.** Nothing here ever shuts a PC down.
+The dashboard shows it in the **Өрөөний ашиглалт** (Rooms) panel. **It only displays.** Nothing here ever shuts a PC down.
 
 Optional `.env` settings (defaults shown):
 ```
@@ -89,7 +89,7 @@ VACANCY_SECONDS=600     # server-side uninterrupted-empty time before "Likely em
 WALL_AGE=5              # max clock difference between Pi and server (keep NTP on both)
 ```
 
-Add a room: **Add room sensor** in the dashboard gives a room ID and token (shown once) for the Pi.
+Add a room: **Өрөөний мэдрэгч нэмэх** (Add room sensor) in the dashboard gives a room ID and token (shown once) for the Pi.
 
 Sensor protocol, `wss://HOST/ws/sensor`, JSON text frames:
 

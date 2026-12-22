@@ -1,67 +1,92 @@
 <!doctype html>
-<html lang="en">
+<html lang="mn" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Lab PC Control</title>
-  <link rel="stylesheet" href="/style.css">
+  <title>Компьютерын удирдлага · МУИС, 8-р байр</title>
+  <script>try { if (localStorage.getItem('energy_theme') === 'light') document.documentElement.dataset.theme = 'light'; } catch {}</script>
+  <!-- The look (colours, side menu, panels) comes from the energy dashboard; style.css only adds what this page needs. -->
+  <link rel="stylesheet" href="/energy/energy.css?v=6">
+  <link rel="stylesheet" href="/style.css?v=5">
   <!-- Vanilla Vue 3, no build step. Download this file into /frontend and change the src to self-host it. -->
   <script src="https://unpkg.com/vue@3.5.13/dist/vue.global.prod.js"></script>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 3 5 14h6l-1 7 8-11h-6z"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><path d="M4 4h6v8H4zM14 4h6v5h-6zM14 13h6v7h-6zM4 16h6v4H4z"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 4v16h16M8 14l4-4 3 3 5-6"/></symbol>
+  <symbol id="i-save" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9h-9z"/><path d="M16 3.5A9 9 0 0 1 20.500 8H16z"/></symbol>
+  <symbol id="i-pc" viewBox="0 0 24 24"><path d="M3 5h18v11H3zM9 20h6M12 16v4"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-door" viewBox="0 0 24 24"><path d="M6 21V3h12v18M3 21h18M14 12h.01"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600 7 7M17 17l1.400 1.400M5.600 18.400 7 17M17 7l1.400-1.400"/></symbol>
+</svg>
+
 <div id="app" v-cloak>
+  <!-- ============ Side menu (same as energy/index.html) ============ -->
+  <aside class="side">
+    <div class="brand">
+      <span class="logo"><svg><use href="#i-bolt"/></svg></span>
+      <div><b>Эрчим хүчний хяналт</b><small>МУИС, 8-р байр</small></div>
+    </div>
+    <nav id="nav" aria-label="Үндсэн цэс">
+      <a href="/energy/#/overview"><svg><use href="#i-grid"/></svg>Тойм</a>
+      <a href="/energy/#/analysis"><svg><use href="#i-chart"/></svg>Шинжилгээ</a>
+      <a href="/energy/#/savings"><svg><use href="#i-save"/></svg>Хэмнэлт ба зардал</a>
+      <a href="/" aria-current="page"><svg><use href="#i-pc"/></svg>Компьютерын удирдлага (админ)</a>
+    </nav>
+    <div class="side-foot">
+      <button type="button" class="icon-btn" @click="toggleTheme" aria-label="Гэрэлтэй, бараан горим солих"><svg><use href="#i-sun"/></svg></button>
+    </div>
+  </aside>
 
-  <!-- ============ Sign in ============ -->
-  <main v-if="!token" class="login">
-    <form class="login-box" @submit.prevent="login">
-      <h1>Lab PC Control</h1>
-      <p class="muted">Sign in as administrator</p>
-      <label>Username
-        <input v-model.trim="form.username" autocomplete="username" required autofocus>
-      </label>
-      <label>Password
-        <input type="password" v-model="form.password" autocomplete="current-password" required>
-      </label>
-      <p class="error" v-if="loginError">{{ loginError }}</p>
-      <button class="btn primary" :disabled="loggingIn">{{ loggingIn ? 'Signing in…' : 'Sign in' }}</button>
-    </form>
-  </main>
-
-  <!-- ============ Dashboard ============ -->
-  <template v-else>
-    <header class="topbar">
-      <div class="brand">
-        <h1>Lab PC Control</h1>
-        <span class="conn" :class="wsState" :title="'Live connection: ' + wsState">
-          <i></i>{{ wsState === 'live' ? 'Live' : wsState === 'connecting' ? 'Connecting' : 'Reconnecting' }}
+  <main class="page">
+    <header class="title">
+      <span class="chip big"><svg><use href="#i-pc"/></svg></span>
+      <div>
+        <h1>Компьютерын удирдлага</h1>
+        <span v-if="token" class="conn" :class="{ok: wsState === 'live'}" role="status">
+          <i></i>{{ wsState === 'live' ? 'Шууд холбогдсон' : wsState === 'connecting' ? 'Холбогдож байна…' : 'Дахин холбогдож байна…' }}
         </span>
       </div>
-      <div class="topbar-actions">
-        <a class="btn" href="/energy/" style="text-decoration:none">Energy dashboard</a>
-        <button class="btn primary" @click="openAdd">Add PC</button>
-        <button class="btn" @click="logout">Sign out</button>
+      <div class="title-actions" v-if="token">
+        <button class="btn primary" @click="openAdd">Компьютер нэмэх</button>
+        <button class="btn" @click="logout">Гарах</button>
       </div>
     </header>
 
-    <main class="page">
-      <section class="summary">
-        <div><strong>{{ stats.online }}</strong> online</div>
-        <div><strong>{{ stats.offline }}</strong> offline</div>
-        <div><strong>{{ stats.total }}</strong> registered</div>
+    <!-- ============ Sign in ============ -->
+    <form v-if="!token" class="panel login-box" @submit.prevent="login">
+      <h2>Админаар нэвтрэх</h2>
+      <label>Нэвтрэх нэр
+        <input v-model.trim="form.username" autocomplete="username" required autofocus>
+      </label>
+      <label>Нууц үг
+        <input type="password" v-model="form.password" autocomplete="current-password" required>
+      </label>
+      <p class="error" role="alert" v-if="loginError">{{ loginError }}</p>
+      <button class="btn primary" :disabled="loggingIn">{{ loggingIn ? 'Нэвтэрч байна…' : 'Нэвтрэх' }}</button>
+    </form>
+
+    <!-- ============ Dashboard ============ -->
+    <template v-else>
+      <section class="stats" aria-label="Компьютерын тоо">
+        <div class="panel"><span class="label">Асаалттай</span><strong>{{ stats.online }}</strong></div>
+        <div class="panel"><span class="label">Унтраалттай</span><strong>{{ stats.offline }}</strong></div>
+        <div class="panel"><span class="label">Нийт бүртгэлтэй</span><strong>{{ stats.total }}</strong></div>
       </section>
 
-      <section class="rooms" aria-label="Room occupancy">
-        <div class="section-head">
-          <h2>Rooms</h2>
-          <span class="muted">Shadow mode: occupancy is shown only. No PC is ever shut down automatically.</span>
-          <button class="btn sm" @click="openAddRoom">Add room sensor</button>
-        </div>
-        <p class="muted" v-if="!rooms.length">No room sensors yet. Add one to see how many people are in a room.</p>
+      <section class="panel">
+        <div class="phead"><span class="chip"><svg><use href="#i-door"/></svg></span>
+          <div><h2>Өрөөний ашиглалт</h2><p>Зөвхөн хүний тоог харуулна. Компьютерыг автоматаар унтраахгүй.</p></div>
+          <button class="btn right" @click="openAddRoom">Өрөөний мэдрэгч нэмэх</button></div>
+        <p class="muted" v-if="!rooms.length">Өрөөний мэдрэгч алга. Мэдрэгч нэмбэл өрөөнд хэдэн хүн байгааг харна.</p>
         <div class="room-grid" v-else>
           <article v-for="r in rooms" :key="r.room_id" class="room" :class="roomClass(r)">
             <header>
               <h3>{{ r.name }}</h3>
-              <button class="btn sm ghost" @click="askRemoveRoom(r)" :aria-label="'Remove ' + r.name">Remove</button>
+              <button class="btn sm ghost" @click="askRemoveRoom(r)" :aria-label="r.name + ': хасах'">Хасах</button>
             </header>
             <div class="room-main">
               <span class="room-count">{{ r.state === 'UNKNOWN' || r.people_count === null ? '?' : r.people_count }}</span>
@@ -72,77 +97,81 @@
         </div>
       </section>
 
-      <section class="toolbar">
-        <input class="search" type="search" v-model="search" placeholder="Search by name, host or IP">
-        <div class="seg" role="group" aria-label="Filter">
-          <button v-for="f in ['all','online','offline']" :key="f" :class="{on: filter === f}" @click="filter = f">{{ f }}</button>
+      <section class="panel">
+        <div class="phead"><span class="chip"><svg><use href="#i-pc"/></svg></span><div><h2>Компьютерууд</h2></div></div>
+        <div class="toolbar">
+          <input class="search" type="search" v-model="search" placeholder="Нэр, хост эсвэл IP-ээр хайх" aria-label="Компьютер хайх">
+          <div class="seg" role="group" aria-label="Шүүлтүүр">
+            <button v-for="(name, f) in filterLabel" :key="f" type="button" :aria-pressed="filter === f" @click="filter = f">{{ name }}</button>
+          </div>
+          <div class="bulk">
+            <span class="muted">{{ selected.length }} сонгосон<template v-if="selected.length !== selectedOnline.length"> ({{ selectedOnline.length }} асаалттай)</template></span>
+            <button class="btn" :disabled="!selectedOnline.length" @click="ask('lock', selectedOnline)">Түгжих</button>
+            <button class="btn" :disabled="!selectedOnline.length" @click="ask('sleep', selectedOnline)">Унтуулах</button>
+            <button class="btn danger" :disabled="!selectedOnline.length" @click="ask('shutdown', selectedOnline)">Унтраах</button>
+          </div>
         </div>
-        <div class="bulk" :class="{active: selectedOnline.length}">
-          <span class="muted">{{ selected.length }} selected<template v-if="selected.length !== selectedOnline.length"> ({{ selectedOnline.length }} online)</template></span>
-          <button class="btn" :disabled="!selectedOnline.length" @click="ask('lock', selectedOnline)">Lock</button>
-          <button class="btn" :disabled="!selectedOnline.length" @click="ask('sleep', selectedOnline)">Sleep</button>
-          <button class="btn danger" :disabled="!selectedOnline.length" @click="ask('shutdown', selectedOnline)">Shut down</button>
-        </div>
-      </section>
 
-      <section class="pc-table" aria-label="Computers">
         <div class="pc-row head">
-          <label class="chk"><input type="checkbox" :checked="allVisibleSelected" @change="toggleAll($event.target.checked)" aria-label="Select all visible"></label>
-          <span>Computer</span><span class="col-host">Host</span><span class="col-seen">Last seen</span><span class="col-act">Actions</span>
+          <label class="chk"><input type="checkbox" :checked="allVisibleSelected" @change="toggleAll($event.target.checked)" aria-label="Харагдаж буй бүгдийг сонгох"></label>
+          <span>Компьютер</span><span class="col-host">Хост</span><span class="col-seen">Сүүлд холбогдсон</span><span class="col-act">Үйлдэл</span>
         </div>
 
         <div v-for="pc in filtered" :key="pc.id" class="pc-row" :class="{offline: !pc.online}">
-          <label class="chk"><input type="checkbox" :value="pc.id" v-model="selected" :aria-label="'Select ' + pc.name"></label>
-          <span class="name">
-            <i class="dot" :class="pc.online ? 'on' : 'off'" :title="pc.online ? 'Online' : 'Offline'"></i>
-            <span>{{ pc.name }}<small class="muted">{{ pc.online ? 'Online' : 'Offline' }}</small></span>
+          <label class="chk"><input type="checkbox" :value="pc.id" v-model="selected" :aria-label="pc.name + ': сонгох'"></label>
+          <span class="pc-name">
+            <i class="dot" :class="{on: pc.online}"></i>
+            <span>{{ pc.name }}<small class="muted">{{ pc.online ? 'Асаалттай' : 'Унтраалттай' }}</small></span>
           </span>
           <span class="col-host">
             <span>{{ pc.hostname || '—' }}</span>
-            <small class="muted">{{ [pc.ip, pc.os].filter(Boolean).join(', ') || 'Never connected' }}</small>
+            <small class="muted">{{ [pc.ip, pc.os].filter(Boolean).join(', ') || 'Холбогдож байгаагүй' }}</small>
           </span>
-          <span class="col-seen">{{ pc.online ? 'now' : timeAgo(pc.last_seen) }}</span>
+          <span class="col-seen">{{ pc.online ? 'одоо' : timeAgo(pc.last_seen) }}</span>
           <span class="col-act actions">
-            <button class="btn sm" :disabled="!pc.online || busy[pc.id]" @click="ask('lock', [pc.id])">{{ busy[pc.id] === 'lock' ? 'Locking…' : 'Lock' }}</button>
-            <button class="btn sm" :disabled="!pc.online || busy[pc.id]" @click="ask('sleep', [pc.id])">{{ busy[pc.id] === 'sleep' ? 'Sending…' : 'Sleep' }}</button>
-            <button class="btn sm danger" :disabled="!pc.online || busy[pc.id]" @click="ask('shutdown', [pc.id])">{{ busy[pc.id] === 'shutdown' ? 'Sending…' : 'Shut down' }}</button>
-            <button class="btn sm ghost" @click="askRemove(pc)" :aria-label="'Remove ' + pc.name">Remove</button>
+            <button class="btn sm" :disabled="!pc.online || busy[pc.id]" @click="ask('lock', [pc.id])">{{ busy[pc.id] === 'lock' ? 'Илгээж байна…' : 'Түгжих' }}</button>
+            <button class="btn sm" :disabled="!pc.online || busy[pc.id]" @click="ask('sleep', [pc.id])">{{ busy[pc.id] === 'sleep' ? 'Илгээж байна…' : 'Унтуулах' }}</button>
+            <button class="btn sm danger" :disabled="!pc.online || busy[pc.id]" @click="ask('shutdown', [pc.id])">{{ busy[pc.id] === 'shutdown' ? 'Илгээж байна…' : 'Унтраах' }}</button>
+            <button class="btn sm ghost" @click="askRemove(pc)" :aria-label="pc.name + ': хасах'">Хасах</button>
           </span>
         </div>
 
         <p class="empty" v-if="!filtered.length">
-          <template v-if="!stats.total">No computers yet. Select <strong>Add PC</strong> to register one and get its connection token.</template>
-          <template v-else>No computers match this filter.</template>
+          <template v-if="!stats.total">Компьютер алга. <strong>Компьютер нэмэх</strong> товчийг дарж бүртгээд холболтын токеноо авна уу.</template>
+          <template v-else>Хайлтад тохирох компьютер алга.</template>
         </p>
       </section>
 
-      <section class="activity">
-        <h2>Recent commands</h2>
-        <p class="muted" v-if="!logs.length">Commands you send will appear here.</p>
-        <table v-else>
-          <thead><tr><th>Time</th><th>Computer</th><th>Command</th><th>Result</th><th>By</th></tr></thead>
-          <tbody>
-            <tr v-for="l in logs" :key="l.id">
-              <td>{{ fmtTime(l.ts) }}</td>
-              <td>{{ l.pc_name }}</td>
-              <td>{{ actionLabel[l.action] || l.action }}</td>
-              <td><span class="tag" :class="statusClass(l.status)">{{ statusLabel[l.status] || l.status }}</span><small class="muted" v-if="l.detail"> {{ l.detail }}</small></td>
-              <td>{{ l.admin }}</td>
-            </tr>
-          </tbody>
-        </table>
+      <section class="panel">
+        <div class="phead"><span class="chip"><svg><use href="#i-clock"/></svg></span><div><h2>Сүүлийн командууд</h2></div></div>
+        <p class="muted" v-if="!logs.length">Илгээсэн командууд энд харагдана.</p>
+        <div class="scroll" v-else>
+          <table class="log">
+            <thead><tr><th>Цаг</th><th>Компьютер</th><th>Команд</th><th>Үр дүн</th><th>Админ</th></tr></thead>
+            <tbody>
+              <tr v-for="l in logs" :key="l.id">
+                <td>{{ fmtTime(l.ts) }}</td>
+                <td>{{ l.pc_name }}</td>
+                <td>{{ actionLabel[l.action] || l.action }}</td>
+                <td><span class="tag" :class="statusClass(l.status)">{{ statusLabel[l.status] || l.status }}</span><small class="muted" v-if="l.detail">{{ serverText(l.detail) }}</small></td>
+                <td>{{ l.admin }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </section>
-    </main>
-  </template>
+    </template>
+    <footer>Тогтвортой хөгжлийн төсөл · НҮБ-ын ТХЗ 7, 12, 13</footer>
+  </main>
 
   <!-- ============ Confirm dialog ============ -->
   <div class="overlay" v-if="confirmState" @click.self="confirmState = null" @keydown.esc="confirmState = null">
-    <div class="modal" role="dialog" aria-modal="true">
+    <div class="modal" role="dialog" aria-modal="true" :aria-label="confirmState.title">
       <h2>{{ confirmState.title }}</h2>
       <p>{{ confirmState.message }}</p>
       <ul class="names" v-if="confirmState.names.length > 1"><li v-for="n in confirmState.names" :key="n">{{ n }}</li></ul>
       <div class="modal-actions">
-        <button class="btn" @click="confirmState = null">Cancel</button>
+        <button class="btn" @click="confirmState = null">Болих</button>
         <button class="btn" :class="confirmState.danger ? 'danger solid' : 'primary'" @click="confirmState.run()">{{ confirmState.confirmLabel }}</button>
       </div>
     </div>
@@ -150,63 +179,63 @@
 
   <!-- ============ Add PC dialog ============ -->
   <div class="overlay" v-if="addState" @click.self="closeAdd">
-    <div class="modal" role="dialog" aria-modal="true">
+    <div class="modal" role="dialog" aria-modal="true" aria-label="Компьютер нэмэх">
       <template v-if="!addState.result">
-        <h2>Add PC</h2>
+        <h2>Компьютер нэмэх</h2>
         <form @submit.prevent="createPc">
-          <label>Computer name
-            <input v-model.trim="addState.name" maxlength="64" placeholder="Lab 2, desk 14" required autofocus>
+          <label>Компьютерын нэр
+            <input v-model.trim="addState.name" maxlength="64" placeholder="Лаб 2, ширээ 14" required autofocus>
           </label>
           <p class="error" v-if="addState.error">{{ addState.error }}</p>
           <div class="modal-actions">
-            <button type="button" class="btn" @click="closeAdd">Cancel</button>
-            <button class="btn primary" :disabled="addState.creating">{{ addState.creating ? 'Adding…' : 'Add PC' }}</button>
+            <button type="button" class="btn" @click="closeAdd">Болих</button>
+            <button class="btn primary" :disabled="addState.creating">{{ addState.creating ? 'Нэмж байна…' : 'Нэмэх' }}</button>
           </div>
         </form>
       </template>
       <template v-else>
-        <h2>{{ addState.result.pc.name }} added</h2>
-        <p>Put these two values in the PC client's config. The token is shown only once.</p>
-        <label>PC ID
-          <div class="copy"><input readonly :value="addState.result.pc_id"><button class="btn sm" @click="copy(addState.result.pc_id)">Copy</button></div>
+        <h2>{{ addState.result.pc.name }} нэмэгдлээ</h2>
+        <p>Энэ хоёр утгыг тухайн компьютерын клиент програмын тохиргоонд оруулна уу. Токен зөвхөн нэг удаа харагдана.</p>
+        <label>Компьютерын ID (pc_id)
+          <div class="copy"><input readonly :value="addState.result.pc_id"><button class="btn sm" @click="copy(addState.result.pc_id)">Хуулах</button></div>
         </label>
-        <label>Token
-          <div class="copy"><input readonly :value="addState.result.token"><button class="btn sm" @click="copy(addState.result.token)">Copy</button></div>
+        <label>Токен
+          <div class="copy"><input readonly :value="addState.result.token"><button class="btn sm" @click="copy(addState.result.token)">Хуулах</button></div>
         </label>
-        <div class="modal-actions"><button class="btn primary" @click="closeAdd">Done</button></div>
+        <div class="modal-actions"><button class="btn primary" @click="closeAdd">Болсон</button></div>
       </template>
     </div>
   </div>
 
   <!-- ============ Add room sensor dialog ============ -->
   <div class="overlay" v-if="roomAdd" @click.self="closeAddRoom">
-    <div class="modal" role="dialog" aria-modal="true">
+    <div class="modal" role="dialog" aria-modal="true" aria-label="Өрөөний мэдрэгч нэмэх">
       <template v-if="!roomAdd.result">
-        <h2>Add room sensor</h2>
+        <h2>Өрөөний мэдрэгч нэмэх</h2>
         <form @submit.prevent="createRoom">
-          <label>Room name
-            <input v-model.trim="roomAdd.name" @input="onRoomName" maxlength="64" placeholder="Lab 2" required autofocus>
+          <label>Өрөөний нэр
+            <input v-model.trim="roomAdd.name" @input="onRoomName" maxlength="64" placeholder="Лаб 2" required autofocus>
           </label>
-          <label>Room ID (letters, digits, _ and -)
+          <label>Өрөөний ID (латин үсэг, тоо, _ ба -)
             <input v-model.trim="roomAdd.room_id" @input="roomAdd.touched = true" maxlength="64" pattern="[A-Za-z0-9_\-]{1,64}" placeholder="lab_2" required>
           </label>
           <p class="error" v-if="roomAdd.error">{{ roomAdd.error }}</p>
           <div class="modal-actions">
-            <button type="button" class="btn" @click="closeAddRoom">Cancel</button>
-            <button class="btn primary" :disabled="roomAdd.creating">{{ roomAdd.creating ? 'Adding…' : 'Add room' }}</button>
+            <button type="button" class="btn" @click="closeAddRoom">Болих</button>
+            <button class="btn primary" :disabled="roomAdd.creating">{{ roomAdd.creating ? 'Нэмж байна…' : 'Нэмэх' }}</button>
           </div>
         </form>
       </template>
       <template v-else>
-        <h2>{{ roomAdd.result.room.name }} added</h2>
-        <p>Give these to the doorway counter on the Raspberry Pi. The token is shown only once.</p>
-        <label>Room ID
-          <div class="copy"><input readonly :value="roomAdd.result.room_id"><button class="btn sm" @click="copy(roomAdd.result.room_id)">Copy</button></div>
+        <h2>{{ roomAdd.result.room.name }} нэмэгдлээ</h2>
+        <p>Эдгээрийг хаалганы Raspberry Pi тоолуурт оруулна уу. Токен зөвхөн нэг удаа харагдана.</p>
+        <label>Өрөөний ID
+          <div class="copy"><input readonly :value="roomAdd.result.room_id"><button class="btn sm" @click="copy(roomAdd.result.room_id)">Хуулах</button></div>
         </label>
-        <label>Token
-          <div class="copy"><input readonly :value="roomAdd.result.token"><button class="btn sm" @click="copy(roomAdd.result.token)">Copy</button></div>
+        <label>Токен
+          <div class="copy"><input readonly :value="roomAdd.result.token"><button class="btn sm" @click="copy(roomAdd.result.token)">Хуулах</button></div>
         </label>
-        <div class="modal-actions"><button class="btn primary" @click="closeAddRoom">Done</button></div>
+        <div class="modal-actions"><button class="btn primary" @click="closeAddRoom">Болсон</button></div>
       </template>
     </div>
   </div>
@@ -216,6 +245,6 @@
     <div v-for="t in toasts" :key="t.id" class="toast" :class="t.kind">{{ t.text }}</div>
   </div>
 </div>
-<script src="/app.js"></script>
+<script src="/app.js?v=5"></script>
 </body>
 </html>

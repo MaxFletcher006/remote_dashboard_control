@@ -1,21 +1,45 @@
 <!doctype html>
-<html lang="mn">
+<html lang="mn" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Эрчим хүчний хяналт · МУИС, 8-р байр</title>
-  <link rel="stylesheet" href="energy.css">
+  <script>try { if (localStorage.getItem('energy_theme') === 'light') document.documentElement.dataset.theme = 'light'; } catch {}</script>
+  <link rel="stylesheet" href="energy.css?v=5">
 </head>
 <body>
-<header class="topbar">
-  <div>
-    <h1>Эрчим хүчний хяналт</h1>
-    <p>МУИС, хичээлийн 8-р байр. Тогтвортой хөгжлийн симуляци</p>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 3 5 14h6l-1 7 8-11h-6z"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><path d="M4 4h6v8H4zM14 4h6v5h-6zM14 13h6v7h-6zM4 16h6v4H4z"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 4v16h16M8 14l4-4 3 3 5-6"/></symbol>
+  <symbol id="i-save" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9h-9z"/><path d="M16 3.5A9 9 0 0 1 20.500 8H16z"/></symbol>
+  <symbol id="i-pc" viewBox="0 0 24 24"><path d="M3 5h18v11H3zM9 20h6M12 16v4"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-bars" viewBox="0 0 24 24"><path d="M4 5h14M4 12h9M4 19h5"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600 7 7M17 17l1.400 1.400M5.600 18.400 7 17M17 7l1.400-1.400"/></symbol>
+</svg>
+
+<aside class="side">
+  <div class="brand">
+    <span class="logo"><svg><use href="#i-bolt"/></svg></span>
+    <div><b>Эрчим хүчний хяналт</b><small>МУИС, 8-р байр</small></div>
   </div>
-  <a class="btn" href="/">Компьютерын удирдлага (админ)</a>
-</header>
+  <nav id="nav" aria-label="Үндсэн цэс">
+    <a href="#/overview"><svg><use href="#i-grid"/></svg>Тойм</a>
+    <a href="#/analysis"><svg><use href="#i-chart"/></svg>Шинжилгээ</a>
+    <a href="#/savings"><svg><use href="#i-save"/></svg>Хэмнэлт ба зардал</a>
+    <a href="/" class="admin"><svg><use href="#i-pc"/></svg>Компьютерын удирдлага (админ)</a>
+  </nav>
+  <div class="side-foot">
+    <button type="button" class="icon-btn" id="theme" aria-label="Гэрэлтэй, бараан горим солих"><svg><use href="#i-sun"/></svg></button>
+  </div>
+</aside>
 
 <main class="page">
+  <header class="title">
+    <span class="chip big"><svg><use id="pageIcon" href="#i-grid"/></svg></span>
+    <div><h1 id="pageTitle" tabindex="-1"></h1></div>
+  </header>
   <p id="loadError" class="notice bad" hidden></p>
 
   <div class="filters">
@@ -23,87 +47,98 @@
     <div class="seg" id="period" role="group" aria-label="Хугацаа"></div>
   </div>
 
-  <section class="kpis" aria-label="Үндсэн үзүүлэлт">
-    <div class="hero"><span class="label" id="heroLabel"></span><strong id="kKwh"></strong><span class="sub" id="kKwhSub"></span></div>
-    <div><span class="label">CO₂ ялгарал</span><strong id="kCo2"></strong><span class="sub" id="kCo2Sub"></span></div>
-    <div><span class="label">Цахилгааны зардал</span><strong id="kCost"></strong><span class="sub" id="kCostSub"></span></div>
-    <div><span class="label">Суурилагдсан чадал</span><strong id="kKw"></strong><span class="sub" id="kKwSub"></span></div>
-  </section>
-
-  <section class="notice" id="hoursNotice">
-    <p id="hoursText"></p>
-    <button class="btn" id="hoursToggle"></button>
-  </section>
-
-  <section class="panel">
-    <h2>Хэмнэлтийн симуляци</h2>
-    <p class="muted">Төхөөрөмжийг өдөрт хэдэн хувиар бага ажиллуулахаа сонгоод үр дүнг харна уу. Энэ бол тооцоолол, ямар ч төхөөрөмжийг унтраахгүй.</p>
-    <div class="sim">
-      <div>
-        <div class="presets" id="presets" role="group" aria-label="Бэлэн хувилбар"></div>
-        <div id="sliders"></div>
-        <details>
-          <summary>Тооцооллын үзүүлэлт</summary>
-          <div class="params" id="params"></div>
-          <button class="btn" id="reset">Анхны утга руу буцаах</button>
-        </details>
-      </div>
-      <div aria-live="polite">
-        <div class="saved">
-          <div><span class="label" id="savedLabel"></span><strong id="sKwh"></strong></div>
-          <div><span class="label">CO₂ бууралт</span><strong id="sCo2"></strong></div>
-          <div><span class="label">Хэмнэх мөнгө</span><strong id="sCost"></strong></div>
+  <!-- ============ Тойм ============ -->
+  <div class="view" data-page="overview" hidden>
+    <section class="kpis" aria-label="Үндсэн үзүүлэлт">
+      <div class="panel hero">
+        <span class="chip corner"><svg><use href="#i-bolt"/></svg></span>
+        <span class="label" id="heroLabel"></span><strong id="kKwh"></strong><span class="sub" id="kKwhSub"></span>
+        <div class="split">
+          <div><span class="label">Цахилгааны зардал</span><strong id="kCost"></strong><span class="sub" id="kCostSub"></span></div>
+          <div><span class="label">CO₂ ялгарал</span><strong id="kCo2"></strong><span class="sub" id="kCo2Sub"></span></div>
         </div>
-        <div class="legend" id="legend"></div>
-        <div id="compare"></div>
       </div>
-    </div>
-  </section>
+      <div class="panel kw">
+        <span class="label">Суурилагдсан чадал</span><strong id="kKw"></strong><span class="sub" id="kKwSub"></span>
+      </div>
+    </section>
 
-  <section class="panel">
-    <div class="head">
-      <h2>Өрөө тус бүрийн хэрэглээ</h2>
-      <div class="seg" id="roomView" role="group" aria-label="Харагдац"></div>
-    </div>
-    <p class="muted" id="roomNote"></p>
-    <div class="legend" id="legend2"></div>
-    <div id="rooms"></div>
-  </section>
+    <section class="panel" id="livePanel" hidden>
+      <div class="phead"><span class="chip"><svg><use href="#i-pc"/></svg></span>
+        <div><h2>Компьютерын одоогийн төлөв</h2></div>
+        <span class="right muted" id="liveTime"></span></div>
+      <div id="live"></div>
+    </section>
 
-  <section class="panel">
-    <h2>Гэрлийн бодит хэмжилт</h2>
-    <p class="muted">207, 302 тоот өрөөнд 30 минут тутам хэмжсэн. Нэг нүд нь нэг цаг.</p>
-    <div class="heatkey" id="heatkey"></div>
-    <div class="heats" id="heats"></div>
-  </section>
+    <h2 class="group">Тогтвортой хөгжлийн зорилго</h2>
+    <section class="sdgs">
+      <article class="sdg s7"><b>7</b><div><h3>Сэргээгдэх эрчим хүч</h3><p>Эрчим хүчний хэрэглээг (кВт·ц) хянаж, үр ашгийг нэмэгдүүлэх.</p></div></article>
+      <article class="sdg s12"><b>12</b><div><h3>Хариуцлагатай хэрэглээ</h3><p>Илүүдэл ажиллагааг өрөө, төхөөрөмжөөр нь илрүүлж бууруулах.</p></div></article>
+      <article class="sdg s13"><b>13</b><div><h3>Уур амьсгалын өөрчлөлт</h3><p>Хэмнэсэн эрчим хүчийг CO₂-ын бууралтаар илэрхийлэх.</p></div></article>
+    </section>
+  </div>
 
-  <section class="panel" id="livePanel" hidden>
-    <div class="head"><h2>Компьютерын одоогийн төлөв</h2><span class="muted" id="liveTime"></span></div>
-    <p class="muted">Удирдлагын системээс зөвхөн уншина. Тушаал илгээхгүй.</p>
-    <div id="live"></div>
-  </section>
+  <!-- ============ Шинжилгээ ============ -->
+  <div class="view" data-page="analysis" hidden>
+    <section class="panel">
+      <div class="phead"><span class="chip"><svg><use href="#i-bars"/></svg></span>
+        <div><h2>Өрөө тус бүрийн хэрэглээ</h2><p id="roomNote"></p></div>
+        <div class="seg right" id="roomView" role="group" aria-label="Харагдац"></div></div>
+      <div class="legend" id="legend2"></div>
+      <div id="rooms"></div>
+    </section>
+    <section class="panel">
+      <div class="phead"><span class="chip warn"><svg><use href="#i-clock"/></svg></span>
+        <div><h2>Гэрлийн бодит хэмжилт</h2></div></div>
+      <div class="heatkey" id="heatkey"></div>
+      <div class="heats" id="heats"></div>
+    </section>
+  </div>
 
-  <section class="panel two">
-    <div>
-      <h2>Тогтвортой хөгжлийн зорилго</h2>
-      <dl>
-        <dt>ТХЗ 7. Сэргээгдэх эрчим хүч</dt><dd>Эрчим хүчний хэрэглээг (кВт·ц) хэмжиж, үр ашгийг нэмэгдүүлэх.</dd>
-        <dt>ТХЗ 12. Хариуцлагатай хэрэглээ</dt><dd>Илүүдэл ажиллагааг өрөө, төхөөрөмжөөр нь илрүүлж бууруулах.</dd>
-        <dt>ТХЗ 13. Уур амьсгалын өөрчлөлт</dt><dd>Хэмнэсэн эрчим хүчийг CO₂-ын бууралтаар илэрхийлэх.</dd>
-      </dl>
-    </div>
-    <div>
-      <h2>Тооцоолол хэр найдвартай вэ</h2>
-      <ul>
-        <li>Дүн нь тоолуурын заалт биш, төхөөрөмжийн тоо, чадлаас гаргасан тооцоолол.</li>
-        <li>Компьютерын чадлыг тэжээлийн блокийн дээд хүчин чадлаар авсан. Бодит хэрэглээ үүнээс ихэвчлэн хамаагүй бага.</li>
-        <li>Хоёр өрөөний гэрлийн цагийг бүх өрөө, бүх төхөөрөмжид хэрэглэсэн.</li>
-        <li>Жагсаалтад 7-р байрны өрөө мөн орсон. Дээрх шүүлтүүрээр салгаж болно.</li>
-      </ul>
-    </div>
-  </section>
+  <!-- ============ Хэмнэлт ба зардал ============ -->
+  <div class="view" data-page="savings" hidden>
+    <section class="panel">
+      <div class="phead"><span class="chip"><svg><use href="#i-save"/></svg></span>
+        <div><h2>Хэмнэлтийн симуляци</h2><p>Ажиллах цагийг бууруулах</p></div></div>
+      <div class="sim">
+        <div>
+          <div class="presets" id="presets" role="group" aria-label="Бэлэн хувилбар"></div>
+          <div id="sliders"></div>
+          <details>
+            <summary>Тооцооллын үзүүлэлт</summary>
+            <div class="params" id="params"></div>
+            <button type="button" class="btn" id="reset">Анхны утга руу буцаах</button>
+          </details>
+        </div>
+        <div aria-live="polite">
+          <div class="saved">
+            <div><span class="label" id="savedLabel"></span><strong id="sKwh"></strong></div>
+            <div><span class="label">CO₂ бууралт</span><strong id="sCo2"></strong></div>
+            <div><span class="label">Хэмнэх мөнгө</span><strong id="sCost"></strong></div>
+          </div>
+          <div class="legend" id="legend"></div>
+          <div id="compare"></div>
+        </div>
+      </div>
+    </section>
+    <section class="panel">
+      <div class="phead"><span class="chip"><svg><use href="#i-chart"/></svg></span>
+        <div><h2>Ирээдүйн зардал</h2></div>
+        <div class="seg right" id="horizon" role="group" aria-label="Хэдэн жилээр тооцох"></div></div>
+      <div class="growth" id="growth"></div>
+      <div class="saved" aria-live="polite">
+        <div><span class="label">Одоогийн хэвээр бол</span><strong id="fBase"></strong></div>
+        <div><span class="label">Дээрх хэмнэлтийг хийвэл</span><strong id="fAfter"></strong></div>
+        <div><span class="label">Нийт хэмнэх мөнгө</span><strong id="fSaved"></strong></div>
+      </div>
+      <div class="legend"><span><i style="background:var(--base)"></i>Одоогийн хэвээр</span><span><i style="background:var(--save)"></i>Хэмнэлттэй</span></div>
+      <div id="futureChart"></div>
+      <div class="scroll" id="futureTable"></div>
+    </section>
+  </div>
+  <footer>Тогтвортой хөгжлийн төсөл · НҮБ-ын ТХЗ 7, 12, 13</footer>
 </main>
 <div id="tip" class="tip" role="status" hidden></div>
-<script src="energy.js"></script>
+<script src="energy.js?v=4"></script>
 </body>
 </html>

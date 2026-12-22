@@ -28,8 +28,19 @@ const PRESETS = [
   ...[25, 50].map(p => ({ name: `Гэрэл −${p}%`, cut: { pc: 0, light: p, proj: 0 } })),
 ];
 
+const GROWTH = [
+  { key: 'tariff', name: 'Тарифын жилийн өсөлт', min: 0, max: 30 },
+  { key: 'use', name: 'Хэрэглээний жилийн өөрчлөлт', min: -10, max: 20 },
+];
+
+const PAGES = {
+  overview: { title: 'Хэрэглээний тойм', icon: '#i-grid' },
+  analysis: { title: 'Хэрэглээний шинжилгээ', icon: '#i-chart' },
+  savings: { title: 'Хэмнэлт ба ирээдүйн зардал', icon: '#i-save' },
+};
+
 let data, live = null;
-const state = { building: 'all', period: 365, view: 'chart', cut: { pc: 25, light: 25, proj: 25 }, p: {} };
+const state = { building: 'all', period: 365, view: 'chart', cut: { pc: 25, light: 25, proj: 25 }, p: {}, years: 5, growth: { tariff: 0, use: 0 } };
 
 // ---------- calculation ----------
 function roomKw(r) {
@@ -50,6 +61,27 @@ const energy = k => (k >= 1e6 ? `${fmt(k / 1e6, 2)} ГВт·ц` : k >= 1e4 ? `${
 const mass = k => (k >= 1000 ? `${fmt(k / 1000, 1)} т` : `${fmt(k, k < 100 ? 1 : 0)} кг`);
 const money = m => (m >= 1e6 ? `${fmt(m / 1e6, 1)} сая ₮` : `${fmt(m)} ₮`);
 
+// ---------- pages ----------
+function showPage(moved) {
+  const name = location.hash.slice(2), key = Object.hasOwn(PAGES, name) ? name : 'overview', page = PAGES[key];
+  document.querySelectorAll('.view').forEach(v => { v.hidden = v.dataset.page !== key; });
+  document.querySelectorAll('#nav a').forEach(a => {
+    if (a.getAttribute('href') === '#/' + key) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  });
+  $('pageTitle').textContent = page.title;
+  $('pageIcon').setAttribute('href', page.icon);
+  document.title = `${page.title} · Эрчим хүчний хяналт`;
+  if (moved === true) { scrollTo(0, 0); $('pageTitle').focus({ preventScroll: true }); }
+}
+addEventListener('hashchange', () => showPage(true));
+showPage();
+
+$('theme').onclick = () => {
+  const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+  document.documentElement.dataset.theme = next;
+  try { localStorage.setItem('energy_theme', next); } catch { /* storage blocked: the choice lasts until reload */ }
+};
+
 // ---------- controls ----------
 function segment(el, options, get, set) {
   el.innerHTML = options.map((o, i) => `<button type="button" data-i="${i}">${esc(o.name)}</button>`).join('');
@@ -62,6 +94,11 @@ function setup() {
     () => state.building, v => { state.building = v; });
   segment($('period'), PERIODS, () => state.period, v => { state.period = v; });
   segment($('roomView'), [{ key: 'chart', name: 'График' }, { key: 'table', name: 'Хүснэгт' }], () => state.view, v => { state.view = v; });
+
+  segment($('horizon'), [1, 3, 5, 10].map(y => ({ key: y, name: `${y} жил` })), () => state.years, v => { state.years = v; });
+  $('growth').innerHTML = GROWTH.map(g => `<label class="slider"><span>${g.name}<output id="go-${g.key}"></output></span>
+    <input type="range" id="g-${g.key}" min="${g.min}" max="${g.max}" step="1" aria-label="${g.name}, хувь"></label>`).join('');
+  GROWTH.forEach(g => { $('g-' + g.key).oninput = e => { state.growth[g.key] = +e.target.value; render(); }; });
 
   $('presets').innerHTML = PRESETS.map((p, i) => `<button type="button" class="btn" data-i="${i}">${p.name}</button>`).join('');
   $('presets').onclick = e => { const b = e.target.closest('button'); if (b) { state.cut = { ...PRESETS[b.dataset.i].cut }; render(); } };
@@ -79,11 +116,6 @@ function setup() {
     $('p-' + p.key).onblur = render;      // an invalid entry goes back to the value in use
   });
   $('reset').onclick = () => { state.p = { ...data.defaults }; render(); };
-  $('hoursToggle').onclick = () => {
-    const d = data.defaults;
-    state.p.hours = state.p.hours === d.hours ? d.hours_per_room : d.hours;
-    render();
-  };
 
   const legend = KINDS.map(k => `<span><i style="background:${k.color}"></i>${k.name}</span>`).join('');
   $('legend').innerHTML = $('legend2').innerHTML = legend;
@@ -102,6 +134,43 @@ function barRow(name, o, max, tip) {
     <div class="track"><div class="stack" style="width:calc((100% - 6rem) * ${max ? total / max : 0})">${parts}</div><span class="val">${energy(total)}</span></div></div>`;
 }
 
+// ---------- future cost ----------
+// The first year uses today's tariff and consumption; growth compounds from the second year.
+function forecast(baseKwh, afterKwh) {
+  const g = state.growth, first = new Date().getFullYear() + 1;
+  return Array.from({ length: state.years }, (_, i) => {
+    const tariff = state.p.tariff * (1 + g.tariff / 100) ** i, use = (1 + g.use / 100) ** i;
+    return { year: first + i, tariff, kwh: baseKwh * use, base: baseKwh * use * tariff, after: afterKwh * use * tariff };
+  });
+}
+
+function niceStep(max) {
+  const raw = max / 4, mag = 10 ** Math.floor(Math.log10(raw));
+  return [1, 2, 2.5, 5, 10].find(m => m * mag >= raw) * mag;
+}
+
+function renderFuture(baseKwh, afterKwh) {
+  const rows = forecast(baseKwh, afterKwh), total = k => rows.reduce((a, r) => a + r[k], 0);
+  $('horizon').sync();
+  GROWTH.forEach(g => { const v = state.growth[g.key]; $('g-' + g.key).value = v; $('go-' + g.key).textContent = `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v)}%`; });
+  $('fBase').textContent = money(total('base'));
+  $('fAfter').textContent = money(total('after'));
+  $('fSaved').textContent = money(total('base') - total('after'));
+
+  const max = Math.max(...rows.map(r => r.base));
+  if (max > 0) {
+    const step = niceStep(max), top = Math.ceil(max / step - 1e-9) * step;
+    const ticks = Array.from({ length: Math.round(top / step) + 1 }, (_, i) => i * step);
+    $('futureChart').innerHTML = `<div class="plot">${ticks.map(t => `<div class="grid" style="bottom:${t / top * 100}%"><span>${t ? money(t) : '0'}</span></div>`).join('')}
+      <div class="cols">${rows.map(r => `<div tabindex="0" data-tip="${esc(`<b>${r.year} он</b><div><i style="background:var(--base)"></i>Одоогийн хэвээр: ${money(r.base)}</div><div><i style="background:var(--save)"></i>Хэмнэлттэй: ${money(r.after)}</div><div>Хэмнэлт: ${money(r.base - r.after)}</div>`)}">
+        <i style="height:${r.base / top * 100}%;background:var(--base)"></i><i style="height:${r.after / top * 100}%;background:var(--save)"></i><span>${r.year}</span></div>`).join('')}</div></div>`;
+  } else $('futureChart').innerHTML = '';
+
+  $('futureTable').innerHTML = `<table><thead><tr><th>Он</th><th>Тариф (₮/кВт·ц)</th><th>Хэрэглээ (кВт·ц)</th><th>Одоогийн хэвээр (₮)</th><th>Хэмнэлттэй (₮)</th><th>Хэмнэлт (₮)</th></tr></thead>
+    <tbody>${rows.map(r => `<tr><td>${r.year}</td><td>${fmt(r.tariff, 1)}</td><td>${fmt(r.kwh)}</td><td>${fmt(r.base)}</td><td>${fmt(r.after)}</td><td>${fmt(r.base - r.after)}</td></tr>`).join('')}</tbody>
+    <tfoot><tr><td>Нийт</td><td></td><td>${fmt(total('kwh'))}</td><td>${fmt(total('base'))}</td><td>${fmt(total('after'))}</td><td>${fmt(total('base') - total('after'))}</td></tr></tfoot></table>`;
+}
+
 function render() {
   const { p, period } = state;
   const per = PERIODS.find(x => x.key === period).label;
@@ -115,19 +184,13 @@ function render() {
 
   $('heroLabel').textContent = `${per} хэрэглээ (тооцоолсон)`;
   $('kKwh').textContent = energy(total);
-  $('kKwhSub').textContent = `${rows.length} өрөө, өдөрт ${fmt(p.hours, 2)} цаг`;
+  $('kKwhSub').textContent = `${rows.length} өрөө`;
   $('kCo2').textContent = mass(total * p.co2);
   $('kCo2Sub').textContent = `${fmt(p.co2, 3)} кг/кВт·ц`;
   $('kCost').textContent = money(total * p.tariff);
   $('kCostSub').textContent = `${fmt(p.tariff)} ₮/кВт·ц`;
   $('kKw').textContent = `${fmt(sum(kw), 1)} кВт`;
   $('kKwSub').textContent = sum(kw) ? `Компьютер ${fmt(kw.pc / sum(kw) * 100)}%` : '';
-
-  const d = data.defaults, original = p.hours === d.hours;
-  $('hoursText').textContent = original
-    ? `Симуляцийн ${fmt(d.hours, 2)} цаг нь хэмжсэн хоёр өрөөний цагийн нийлбэр. Нэг өрөөнд хоногт дунджаар ${fmt(d.hours_per_room, 1)} цаг ногдох тул дүн ойролцоогоор ${fmt(d.hours / d.hours_per_room, 1)} дахин өндөр гарч байна.`
-    : `Тооцоололд өдөрт ${fmt(p.hours, 2)} цаг ашиглаж байна. Симуляцийн анхны утга ${fmt(d.hours, 2)} цаг.`;
-  $('hoursToggle').textContent = original ? `${fmt(d.hours_per_room, 1)} цагаар тооцох` : `${fmt(d.hours, 2)} цаг руу буцаах`;
 
   KINDS.forEach(k => { $('c-' + k.key).value = state.cut[k.key]; $('o-' + k.key).textContent = state.cut[k.key] ? `−${state.cut[k.key]}%` : "0%"; });
   [...$('presets').children].forEach((b, i) => b.setAttribute('aria-pressed', KINDS.every(k => PRESETS[i].cut[k.key] === state.cut[k.key])));
@@ -138,9 +201,12 @@ function render() {
   $('sCost').textContent = money(saved * p.tariff);
   $('compare').innerHTML = barRow('Одоо', base, total, tipFor('Одоо', base)) + barRow('Хэмнэлттэй', after, total, tipFor('Хэмнэлттэй', after));
 
+  const yearly = scale(kw, p.hours * 365);
+  renderFuture(sum(yearly), sum(afterCut(yearly)));
+
   rows.sort((a, b) => sum(b.kwh) - sum(a.kwh));
   const top = rows.slice(0, 5).reduce((a, x) => a + sum(x.kwh), 0);
-  $('roomNote').textContent = `${per} хэрэглээ, ихээс бага руу.` + (rows.length > 5 && total ? ` Эхний 5 өрөө нийт хэрэглээний ${fmt(top / total * 100)}%-ийг эзэлж байна.` : '');
+  $('roomNote').textContent = rows.length > 5 && total ? `Эхний 5 өрөө: ${fmt(top / total * 100)}%` : '';
   $('legend2').hidden = state.view === 'table';
   if (state.view === 'chart') {
     const max = rows.length ? sum(rows[0].kwh) : 0;

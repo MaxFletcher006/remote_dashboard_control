@@ -1,0 +1,188 @@
+diff --git a/frontend/app.js b/frontend/app.js
+index eb7ea49..101cd5d 100644
+--- a/frontend/app.js
++++ b/frontend/app.js
+@@ -243,8 +243,8 @@ createApp({
+     }
+ 
+     // ---------- rooms (doorway occupancy, shadow mode) ----------
+-    const roomLabels = { OCCUPIED: 'Хүнтэй', VACANCY_PENDING: 'Хүнгүй эсэхийг шалгаж байна', VACANT_CANDIDATE: 'Хүнгүй байж болзошгүй', UNKNOWN: 'Тодорхойгүй' };
+-    const roomClasses = { OCCUPIED: 'room-occ', VACANCY_PENDING: 'room-pend', VACANT_CANDIDATE: 'room-vac', UNKNOWN: 'room-unk' };
++    const roomLabels = { OCCUPIED: 'Хүнтэй', VACANCY_PENDING: 'Хүнгүй эсэхийг шалгаж байна', VACANT_CANDIDATE: 'Хүнгүй байж болзошгүй', OCCUPIED_HOLD: 'Хүнтэй байж магадгүй', UNKNOWN: 'Тодорхойгүй' };
++    const roomClasses = { OCCUPIED: 'room-occ', VACANCY_PENDING: 'room-pend', VACANT_CANDIDATE: 'room-vac', OCCUPIED_HOLD: 'room-pend', UNKNOWN: 'room-unk' };
+     const reasonText = {
+       sensor_offline: 'Мэдрэгч холбогдоогүй',
+       waiting_for_data: 'Мэдрэгч холбогдсон, эхний өгөгдлийг хүлээж байна',
+@@ -265,7 +265,15 @@ createApp({
+     const fmtDur = s => (s >= 60 ? Math.round(s / 60) + ' мин' : Math.round(s) + ' с');
+     const roomLabel = r => roomLabels[r.state] || r.state;
+     const roomClass = r => roomClasses[r.state] || 'room-unk';
++    const csiReason = { waiting_for_quiet: 'Нам гүм хугацааг хэмжиж байна', pending_presence: 'Хөдөлгөөнийг шалгаж байна',
++      missing_data: 'CSI өгөгдөл дутуу', uncertainty_timeout: 'Удаан хугацаанд тодорхойгүй', calibrating: 'Тохируулж байна' };
+     function roomDetail(r) {
++      if (r.source === 'csi') {
++        if (r.state === 'OCCUPIED') return 'Wi-Fi мэдрэгч хөдөлгөөн илрүүлсэн';
++        if (r.state === 'VACANT_CANDIDATE') return `${fmtDur(r.quiet_seconds)} нам гүм. Ямар ч үйлдэл хийгээгүй`;
++        if (r.state === 'OCCUPIED_HOLD') return `${fmtDur(r.quiet_seconds)} нам гүм (шаардлагатай: 10 мин)`;
++        return csiReason[r.reason] || reasonText[r.reason] || 'Өгөгдөл алга';
++      }
+       if (r.state === 'UNKNOWN') return reasonText[r.reason] || (r.reason || 'Өгөгдөл алга').replaceAll('_', ' ');
+       if (r.state === 'OCCUPIED') return `Тоолуур ассанаас хойш ${r.entries} орж, ${r.exits} гарсан`;
+       if (r.state === 'VACANCY_PENDING') return `${fmtDur(r.server_zero_seconds || 0)} хүнгүй (шаардлагатай: ${fmtDur(r.vacancy_delay)})`;
+diff --git a/frontend/index.html b/frontend/index.html
+index c66de8d..9d5e1e1 100644
+--- a/frontend/index.html
++++ b/frontend/index.html
+@@ -79,9 +79,9 @@
+ 
+       <section class="panel">
+         <div class="phead"><span class="chip"><svg><use href="#i-door"/></svg></span>
+-          <div><h2>Өрөөний ашиглалт</h2><p>Зөвхөн хүний тоог харуулна. Компьютерыг автоматаар унтраахгүй.</p></div>
++          <div><h2>Өрөөний ашиглалт</h2><p>Өрөөнд хүн байгаа эсэхийг харуулна. Компьютерыг автоматаар унтраахгүй.</p></div>
+           <button class="btn right" @click="openAddRoom">Өрөөний мэдрэгч нэмэх</button></div>
+-        <p class="muted" v-if="!rooms.length">Өрөөний мэдрэгч алга. Мэдрэгч нэмбэл өрөөнд хэдэн хүн байгааг харна.</p>
++        <p class="muted" v-if="!rooms.length">Өрөөний мэдрэгч алга. Мэдрэгч нэмбэл өрөөнд хүн байгаа эсэхийг харна.</p>
+         <div class="room-grid" v-else>
+           <article v-for="r in rooms" :key="r.room_id" class="room" :class="roomClass(r)">
+             <header>
+@@ -89,7 +89,7 @@
+               <button class="btn sm ghost" @click="askRemoveRoom(r)" :aria-label="r.name + ': хасах'">Хасах</button>
+             </header>
+             <div class="room-main">
+-              <span class="room-count">{{ r.state === 'UNKNOWN' || r.people_count === null ? '?' : r.people_count }}</span>
++              <span class="room-count" v-if="r.source !== 'csi'">{{ r.state === 'UNKNOWN' || r.people_count === null ? '?' : r.people_count }}</span>
+               <span class="room-state">{{ roomLabel(r) }}</span>
+             </div>
+             <p class="muted room-detail">{{ roomDetail(r) }}</p>
+@@ -228,7 +228,7 @@
+       </template>
+       <template v-else>
+         <h2>{{ roomAdd.result.room.name }} нэмэгдлээ</h2>
+-        <p>Эдгээрийг хаалганы Raspberry Pi тоолуурт оруулна уу. Токен зөвхөн нэг удаа харагдана.</p>
++        <p>Эдгээрийг мэдрэгчийн програмд оруулна уу. Токен зөвхөн нэг удаа харагдана.</p>
+         <label>Өрөөний ID
+           <div class="copy"><input readonly :value="roomAdd.result.room_id"><button class="btn sm" @click="copy(roomAdd.result.room_id)">Хуулах</button></div>
+         </label>
+diff --git a/server/app/main.py b/server/app/main.py
+index 19a356d..f7d4836 100644
+--- a/server/app/main.py
++++ b/server/app/main.py
+@@ -224,6 +224,7 @@ def rooms_snapshot() -> list[dict]:
+             **{k: v.get(k) for k in ("state", "occupied", "people_count", "entries", "exits", "camera_fresh",
+                                      "reason", "last_message_age_s", "vacancy_delay")},
+             "server_zero_seconds": v.get("server_zero_seconds", 0),
++            "source": v.get("source", "doorway"), "quiet_seconds": v.get("quiet_seconds", 0),
+         })
+     return out
+ 
+@@ -310,12 +311,12 @@ async def sensor_ws(ws: WebSocket):
+                 continue
+             msg = json.loads(raw)
+             kind = msg.get("type")
+-            if kind == "occupancy":
++            if kind in ("occupancy", "presence"):
+                 p = msg.get("payload")
+                 if isinstance(p, dict) and p.get("boot_id") != boot_id:
+                     ok, detail = False, "boot id differs from hello"
+                 else:
+-                    ok, detail = store.ingest(room_id, "occupancy", p, time.monotonic(), time.time())
++                    ok, detail = store.ingest(room_id, kind, p, time.monotonic(), time.time())
+                 if not ok:
+                     log.warning("Rejected %s: %s", room_id, detail)
+                 await ws.send_json({"type": "ack", "seq": p.get("seq") if isinstance(p, dict) else None,
+diff --git a/server/app/occupancy.py b/server/app/occupancy.py
+index 73e98bb..437bb4b 100644
+--- a/server/app/occupancy.py
++++ b/server/app/occupancy.py
+@@ -21,6 +21,21 @@ def valid_room(room):
+     return isinstance(room, str) and bool(ROOM_RE.fullmatch(room))
+ 
+ 
++# Wi-Fi CSI sensor (ESP32): tells presence only, it cannot count people.
++# Its detector already needs 600 quiet seconds before EMPTY, so no second server timer.
++CSI_FIELDS = {"room_id", "boot_id", "seq", "state", "reason", "quiet_seconds"}
++CSI_STATES = {"OCCUPIED": ("OCCUPIED", True), "OCCUPIED_HOLD": ("OCCUPIED_HOLD", None),
++              "EMPTY": ("VACANT_CANDIDATE", False), "UNKNOWN": ("UNKNOWN", None)}
++
++
++def validate_csi(p):
++    return (isinstance(p, dict) and set(p) == CSI_FIELDS
++            and all(isinstance(p[k], str) and ROOM_RE.fullmatch(p[k]) for k in ("room_id", "boot_id"))
++            and all(type(p[k]) is int and p[k] >= 0 for k in ("seq", "quiet_seconds"))
++            and isinstance(p["state"], str) and p["state"] in CSI_STATES
++            and isinstance(p["reason"], str) and len(p["reason"]) <= 200)
++
++
+ def validate(p):
+     if not isinstance(p, dict) or set(p) != FIELDS:
+         return False
+@@ -59,7 +74,7 @@ class StateStore:
+     def ingest(self, room, kind, p, now, wall):
+         """kind: 'occupancy' or 'availability'. `now` is server monotonic receipt time,
+         `wall` is server wall-clock time (compared with the sender's sent_at)."""
+-        if kind not in ("occupancy", "availability") or not valid_room(room):
++        if kind not in ("occupancy", "presence", "availability") or not valid_room(room):
+             return False, "invalid message"
+         if not isinstance(p, dict) or p.get("room_id") != room:
+             return False, "room mismatch"
+@@ -83,11 +98,21 @@ class StateStore:
+                 return False, "stale or unsynchronized timestamp"
+             body = dict(p)
+             body.pop("sent_at")
+-            if not validate(body):
++            if not (validate_csi if kind == "presence" else validate)(body):
+                 return False, "invalid payload"
+             if r and r["boot"] == p["boot_id"] and p["seq"] <= r["seq"]:
+                 return False, "duplicate/out-of-order"
+             same = bool(r and r["boot"] == p["boot_id"])
++            if kind == "presence":
++                if r and not same:
++                    retired.add(r["boot"])
++                state, occupied = CSI_STATES[p["state"]]
++                view = dict(room_id=room, boot_id=p["boot_id"], source="csi", state=state, occupied=occupied,
++                            people_count=None, entries=0, exits=0, camera_fresh=False,
++                            reason=p["reason"], quiet_seconds=p["quiet_seconds"])
++                self.rooms[room] = dict(boot=p["boot_id"], seq=p["seq"], received=now, valid=True,
++                                        payload=view, zero_since=None, reason="")
++                return True, "accepted"
+             if r and not same:
+                 retired.add(r["boot"])
+             eligible = (p["state"] in ("VACANCY_PENDING", "VACANT_CANDIDATE") and
+@@ -120,7 +145,7 @@ class StateStore:
+                         r.update(valid=False, zero_since=None, reason="heartbeat_timeout")
+                     p.update(state="UNKNOWN", occupied=None, people_count=None, camera_fresh=False,
+                              reason=r["reason"], vacancy_seconds=0)
+-                elif p["state"] in ("VACANCY_PENDING", "VACANT_CANDIDATE"):
++                elif p.get("source") != "csi" and p["state"] in ("VACANCY_PENDING", "VACANT_CANDIDATE"):
+                     elapsed = 0 if r["zero_since"] is None else max(0, now - r["zero_since"])
+                     confirmed = (p["state"] == "VACANT_CANDIDATE" and r["zero_since"] is not None
+                                  and elapsed >= self.delay)
+diff --git a/server/tests/test_occupancy.py b/server/tests/test_occupancy.py
+index 86d09b4..f23fe92 100644
+--- a/server/tests/test_occupancy.py
++++ b/server/tests/test_occupancy.py
+@@ -169,5 +169,24 @@ class EndToEnd(unittest.TestCase):
+                 ws.receive_json()
+ 
+ 
++class CsiTests(unittest.TestCase):
++    def setUp(self):
++        self.s = StateStore(ttl=10, vacancy_delay=600, wall_age=5)
++
++    def ing(self, seq, state):
++        p = dict(room_id="lab_01", boot_id="b1", seq=seq, state=state, reason="", quiet_seconds=600, sent_at=100)
++        return self.s.ingest("lab_01", "presence", p, seq, 100)
++
++    def test_states_and_timeout(self):
++        for seq, state, shown in ((1, "OCCUPIED", "OCCUPIED"), (2, "EMPTY", "VACANT_CANDIDATE")):
++            self.assertTrue(self.ing(seq, state)[0])
++            self.assertEqual(self.s.view(seq)["lab_01"]["state"], shown)
++        self.assertIsNone(self.s.view(2)["lab_01"]["people_count"])
++        self.assertEqual(self.s.view(20)["lab_01"]["state"], "UNKNOWN")
++
++    def test_bad_state_rejected(self):
++        self.assertFalse(self.ing(1, "MAYBE")[0])
++
++
+ if __name__ == "__main__":
+     unittest.main(verbosity=2)
